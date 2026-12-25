@@ -54,6 +54,25 @@ export const DEFAULT_TIMER_SETTINGS: TimerSettings = {
   longBreakInterval: 4,
 }
 
+export type AlarmSound =
+  | 'gentle-bell'
+  | 'soft-chime'
+  | 'digital-beep'
+  | 'morning-alarm'
+  | 'soft-notification'
+
+export interface AlarmSettings {
+  enabled: boolean
+  sound: AlarmSound
+  volume: number
+}
+
+export const DEFAULT_ALARM_SETTINGS: AlarmSettings = {
+  enabled: true,
+  sound: 'gentle-bell',
+  volume: 65,
+}
+
 export interface PomodoroTaskInput {
   name: string
   estimatedPomodoros: number
@@ -77,6 +96,11 @@ export interface WorkItemsApi {
 export interface TimerSettingsApi {
   get(): Promise<TimerSettings>
   save(settings: TimerSettings): Promise<TimerSettings>
+}
+
+export interface AlarmSettingsApi {
+  get(): Promise<AlarmSettings>
+  save(settings: AlarmSettings): Promise<AlarmSettings>
 }
 
 export interface SpotifyApi {

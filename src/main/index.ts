@@ -7,12 +7,14 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron'
 import { join } from 'node:path'
+import { AlarmSettingsService } from './alarm-settings-service'
 import { SpotifyService } from './spotify-service'
 import { TimerSettingsService } from './timer-settings-service'
 import { WorkItemsService } from './work-items-service'
 import type { PomodoroTaskInput } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
+let alarmSettings: AlarmSettingsService
 let spotify: SpotifyService
 let timerSettings: TimerSettingsService
 let workItems: WorkItemsService
@@ -108,6 +110,13 @@ function registerTimerSettingsHandlers(): void {
   )
 }
 
+function registerAlarmSettingsHandlers(): void {
+  handleAppIpc('alarm-settings:get', () => alarmSettings.getSettings())
+  handleAppIpc('alarm-settings:save', (settings) =>
+    alarmSettings.saveSettings(settings),
+  )
+}
+
 function parseTaskInput(input: unknown): PomodoroTaskInput {
   if (
     typeof input !== 'object' ||
@@ -176,9 +185,19 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
+  alarmSettings = new AlarmSettingsService(app.getPath('userData'))
+  try {
+    await alarmSettings.initialize()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    dialog.showErrorBox('PomoPlay could not load alarm settings', message)
+    app.quit()
+    return
+  }
   registerSpotifyHandlers()
   registerWorkItemsHandlers()
   registerTimerSettingsHandlers()
+  registerAlarmSettingsHandlers()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

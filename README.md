@@ -23,7 +23,7 @@ Spotify's current playback endpoints require an active Spotify playback device, 
 
 ## Timer settings
 
-Open **Settings** to customize Pomodoro, short-break, and long-break durations, as well as the number of completed focus sessions before a long break. Defaults are 25, 5, and 15 minutes, with a long break every 4 focus sessions. Settings are saved locally and restored on launch; changes do not interrupt an in-progress session.
+Open **Settings** to customize Pomodoro, short-break, and long-break durations, as well as the number of completed focus sessions before a long break. Defaults are 25, 5, and 15 minutes, with a long break every 4 focus sessions. Timer and alarm preferences are saved locally and restored on launch; timer changes do not interrupt an in-progress session. Alarm settings let you enable completion sounds, choose and preview an original synthesized tone, and set its volume.
 
 ## Projects and tasks
 

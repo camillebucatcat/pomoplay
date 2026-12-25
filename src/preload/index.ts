@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  AlarmSettingsApi,
   SpotifyApi,
   TimerSettingsApi,
   WorkItemsApi,
@@ -45,3 +46,10 @@ const timerSettings: TimerSettingsApi = {
 }
 
 contextBridge.exposeInMainWorld('timerSettings', timerSettings)
+
+const alarmSettings: AlarmSettingsApi = {
+  get: () => ipcRenderer.invoke('alarm-settings:get'),
+  save: (settings) => ipcRenderer.invoke('alarm-settings:save', settings),
+}
+
+contextBridge.exposeInMainWorld('alarmSettings', alarmSettings)

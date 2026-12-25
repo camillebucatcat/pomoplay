@@ -21,8 +21,12 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
+import { AlarmSoundService } from './alarm-sound-service'
 import {
+  DEFAULT_ALARM_SETTINGS,
   DEFAULT_TIMER_SETTINGS,
+  type AlarmSettings,
+  type AlarmSound,
   type TimerSettings,
 } from '../../shared/types'
 import type {
@@ -40,6 +44,13 @@ type SessionMode = 'focus' | 'short' | 'long'
 type TimerSettingsForm = Record<keyof TimerSettings, string>
 
 const SESSION_CYCLE_MARKERS = 4
+const ALARM_SOUND_OPTIONS: { value: AlarmSound; label: string }[] = [
+  { value: 'gentle-bell', label: 'Gentle Bell' },
+  { value: 'soft-chime', label: 'Soft Chime' },
+  { value: 'digital-beep', label: 'Digital Beep' },
+  { value: 'morning-alarm', label: 'Morning Alarm' },
+  { value: 'soft-notification', label: 'Soft Notification' },
+]
 
 const MODE_LABELS: Record<SessionMode, string> = {
   focus: 'Focus',
@@ -106,6 +117,14 @@ function App(): React.JSX.Element {
   const [mode, setMode] = useState<SessionMode>('focus')
   const [timerSettings, setTimerSettings] = useState<TimerSettings>(DEFAULT_TIMER_SETTINGS)
   const [timerSettingsReady, setTimerSettingsReady] = useState(false)
+  const [alarmSettings, setAlarmSettings] = useState<AlarmSettings>(DEFAULT_ALARM_SETTINGS)
+  const [alarmSettingsReady, setAlarmSettingsReady] = useState(false)
+  const [alarmSettingsDraft, setAlarmSettingsDraft] =
+    useState<AlarmSettings>(DEFAULT_ALARM_SETTINGS)
+  const [savingAlarmSettings, setSavingAlarmSettings] = useState(false)
+  const [alarmSettingsMessage, setAlarmSettingsMessage] = useState('')
+  const [alarmSettingsError, setAlarmSettingsError] = useState('')
+  const [isPreviewingAlarm, setIsPreviewingAlarm] = useState(false)
   const [sessionDurationSeconds, setSessionDurationSeconds] = useState(
     DEFAULT_TIMER_SETTINGS.focusMinutes * 60,
   )
@@ -135,6 +154,13 @@ function App(): React.JSX.Element {
   const [timerSettingsMessage, setTimerSettingsMessage] = useState('')
   const [timerSettingsError, setTimerSettingsError] = useState('')
   const pendingTimerSettingsRef = useRef<TimerSettings | null>(null)
+  const previewRequestRef = useRef(0)
+  const alarmSoundServiceRef = useRef<AlarmSoundService | null>(null)
+  if (!alarmSoundServiceRef.current) {
+    alarmSoundServiceRef.current = new AlarmSoundService()
+  }
+  const alarmSoundService = alarmSoundServiceRef.current
+  const settingsReady = timerSettingsReady && alarmSettingsReady
   const timerStateRef = useRef({
     mode,
     isRunning,
@@ -169,6 +195,30 @@ function App(): React.JSX.Element {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    void window.alarmSettings.get()
+      .then((settings) => {
+        if (!active) return
+        setAlarmSettings(settings)
+        setAlarmSettingsDraft(settings)
+      })
+      .catch((cause: Error) => {
+        if (active) setError(cause.message)
+      })
+      .finally(() => {
+        if (active) setAlarmSettingsReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => () => {
+    previewRequestRef.current += 1
+    alarmSoundService.dispose()
+  }, [alarmSoundService])
 
   useEffect(() => {
     void window.spotify.getConnection()
@@ -241,10 +291,17 @@ function App(): React.JSX.Element {
   }, [isRunning, mode])
 
   useEffect(() => {
-    if (!isRunning || secondsLeft !== 0) return
+    if (!isRunning || secondsLeft !== 0 || completionHandled.current) return
+    completionHandled.current = true
     setIsRunning(false)
-    if (mode === 'focus' && !completionHandled.current) {
-      completionHandled.current = true
+    previewRequestRef.current += 1
+    setIsPreviewingAlarm(false)
+    alarmSoundService.stop()
+    if (alarmSettings.enabled) {
+      void alarmSoundService.play(alarmSettings.sound, alarmSettings.volume)
+        .catch((cause: Error) => setError(cause.message))
+    }
+    if (mode === 'focus') {
       const nextCompletedSessions = completedSessions + 1
       setCompletedSessions(nextCompletedSessions)
       if (activeTaskId) {
@@ -258,14 +315,23 @@ function App(): React.JSX.Element {
       setMode(nextMode)
       setSessionDurationSeconds(nextDuration)
       setSecondsLeft(nextDuration)
-    } else if (mode !== 'focus') {
+    } else {
       const nextDuration = getSessionDurationSeconds('focus', timerSettings)
       setMode('focus')
       setSessionDurationSeconds(nextDuration)
       setSecondsLeft(nextDuration)
     }
     setActiveTaskId(null)
-  }, [activeTaskId, completedSessions, isRunning, mode, secondsLeft, timerSettings])
+  }, [
+    activeTaskId,
+    alarmSettings,
+    alarmSoundService,
+    completedSessions,
+    isRunning,
+    mode,
+    secondsLeft,
+    timerSettings,
+  ])
 
   useEffect(() => {
     const pendingSettings = pendingTimerSettingsRef.current
@@ -303,6 +369,71 @@ function App(): React.JSX.Element {
     completionHandled.current = false
   }
 
+  const stopAlarmPreview = () => {
+    previewRequestRef.current += 1
+    if (isPreviewingAlarm) alarmSoundService.stop()
+    setIsPreviewingAlarm(false)
+  }
+
+  const previewAlarm = () => {
+    const requestId = ++previewRequestRef.current
+    setIsPreviewingAlarm(true)
+    void alarmSoundService.play(alarmSettingsDraft.sound, alarmSettingsDraft.volume)
+      .catch((cause: Error) => {
+        if (previewRequestRef.current === requestId) setError(cause.message)
+      })
+      .finally(() => {
+        if (previewRequestRef.current === requestId) setIsPreviewingAlarm(false)
+      })
+  }
+
+  const persistAlarmSettings = async (settings: AlarmSettings) => {
+    setSavingAlarmSettings(true)
+    setAlarmSettingsMessage('')
+    setAlarmSettingsError('')
+    try {
+      const saved = await window.alarmSettings.save(settings)
+      setAlarmSettings(saved)
+      setAlarmSettingsDraft(saved)
+      setAlarmSettingsMessage('Alarm settings saved.')
+    } catch (cause) {
+      setAlarmSettingsError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setSavingAlarmSettings(false)
+    }
+  }
+
+  const saveAlarmSettings = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void persistAlarmSettings(alarmSettingsDraft)
+  }
+
+  const updateAlarmSettingsDraft = (changes: Partial<AlarmSettings>) => {
+    setAlarmSettingsDraft((current) => ({ ...current, ...changes }))
+    setAlarmSettingsMessage('')
+    setAlarmSettingsError('')
+  }
+
+  const changeAlarmSound = (value: string) => {
+    const selected = ALARM_SOUND_OPTIONS.find((option) => option.value === value)
+    if (!selected) return
+    stopAlarmPreview()
+    updateAlarmSettingsDraft({ sound: selected.value })
+  }
+
+  const changeAlarmEnabled = (enabled: boolean) => {
+    updateAlarmSettingsDraft({ enabled })
+    if (enabled) {
+      void alarmSoundService.prepare()
+        .catch((cause: Error) => setError(cause.message))
+    }
+  }
+
+  const closeSettings = () => {
+    stopAlarmPreview()
+    setShowSettings(false)
+  }
+
   const connectSpotify = async () => {
     setBusy(true)
     setError('')
@@ -327,7 +458,7 @@ function App(): React.JSX.Element {
         clientId: clientId.trim(),
         ...(current?.profile ? { profile: current.profile } : {}),
       }))
-      setShowSettings(false)
+      closeSettings()
     } catch (cause) {
       setError((cause as Error).message)
     } finally {
@@ -388,6 +519,9 @@ function App(): React.JSX.Element {
     setTimerSettingsDraft(createTimerSettingsForm(timerSettings))
     setTimerSettingsMessage('')
     setTimerSettingsError('')
+    setAlarmSettingsDraft(alarmSettings)
+    setAlarmSettingsMessage('')
+    setAlarmSettingsError('')
     setShowSettings(true)
   }
 
@@ -440,8 +574,8 @@ function App(): React.JSX.Element {
           <button
             className="icon-button settings-trigger"
             aria-label="Settings"
-            disabled={!timerSettingsReady}
-            onClick={() => showSettings ? setShowSettings(false) : openSettings()}
+            disabled={!settingsReady}
+            onClick={() => showSettings ? closeSettings() : openSettings()}
           >
             <SlidersHorizontal size={17} />
           </button>
@@ -524,13 +658,17 @@ function App(): React.JSX.Element {
             </button>
             <button
               className="start-button"
-              disabled={!timerSettingsReady}
+              disabled={!settingsReady}
               onClick={() => {
                 if (isRunning) {
                   setIsRunning(false)
                   return
                 }
-                if (!timerSettingsReady) return
+                if (!settingsReady) return
+                if (alarmSettings.enabled) {
+                  void alarmSoundService.prepare()
+                    .catch((cause: Error) => setError(cause.message))
+                }
                 if (secondsLeft === 0) {
                   const duration = getSessionDurationSeconds(mode, timerSettings)
                   setSessionDurationSeconds(duration)
@@ -549,7 +687,7 @@ function App(): React.JSX.Element {
                   ? 'Pause'
                   : secondsLeft === 0
                     ? 'Start again'
-                    : timerSettingsReady
+                    : settingsReady
                       ? `Start ${MODE_LABELS[mode].toLowerCase()}`
                       : 'Loading settings…'}
               </span>
@@ -644,7 +782,7 @@ function App(): React.JSX.Element {
                     {busy ? 'Waiting for Spotify…' : 'Connect Spotify'}
                   </button>
                 ) : (
-                  <button className="connect-button" disabled={!timerSettingsReady} onClick={openSettings}>
+                  <button className="connect-button" disabled={!settingsReady} onClick={openSettings}>
                     <span className="spotify-glyph">◉</span> Set up Spotify
                   </button>
                 )}
@@ -685,7 +823,7 @@ function App(): React.JSX.Element {
       )}
 
       {showSettings && (
-        <div className="modal-backdrop" onClick={() => setShowSettings(false)}>
+        <div className="modal-backdrop" onClick={closeSettings}>
           <section
             className="settings-modal timer-settings-modal"
             role="dialog"
@@ -693,7 +831,7 @@ function App(): React.JSX.Element {
             aria-labelledby="settings-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <button className="modal-close icon-button" aria-label="Close settings" onClick={() => setShowSettings(false)}><X size={17} /></button>
+            <button className="modal-close icon-button" aria-label="Close settings" onClick={closeSettings}><X size={17} /></button>
             <span className="settings-icon"><SlidersHorizontal size={18} /></span>
             <h2 id="settings-title">Settings</h2>
             <p>Make your focus sessions feel right for you.</p>
@@ -763,6 +901,94 @@ function App(): React.JSX.Element {
                     {savingTimerSettings ? 'Saving…' : 'Save Settings'}
                   </button>
                 </div>
+              </form>
+            </section>
+
+            <section className="alarm-settings-section" aria-labelledby="alarm-settings-title">
+              <h3 id="alarm-settings-title">Alarm Sound</h3>
+              <p className="timer-settings-caption">Choose what you hear when a timer session ends.</p>
+              <form onSubmit={saveAlarmSettings}>
+                <div className="alarm-settings-grid">
+                  <label className="alarm-enable-control" htmlFor="alarm-enabled">
+                    <span>Enable Alarm</span>
+                    <input
+                      id="alarm-enabled"
+                      type="checkbox"
+                      checked={alarmSettingsDraft.enabled}
+                      disabled={!alarmSettingsReady || savingAlarmSettings}
+                      onChange={(event) => changeAlarmEnabled(event.target.checked)}
+                    />
+                  </label>
+                  <div className="alarm-setting-field">
+                    <label htmlFor="alarm-sound">Alarm Sound</label>
+                    <select
+                      id="alarm-sound"
+                      value={alarmSettingsDraft.sound}
+                      disabled={!alarmSettingsReady || savingAlarmSettings}
+                      onChange={(event) => changeAlarmSound(event.target.value)}
+                    >
+                      {ALARM_SOUND_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="alarm-volume-field">
+                    <label htmlFor="alarm-volume">
+                      Volume <output htmlFor="alarm-volume">{alarmSettingsDraft.volume}%</output>
+                    </label>
+                    <input
+                      className="alarm-volume-range"
+                      id="alarm-volume"
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="1"
+                      value={alarmSettingsDraft.volume}
+                      disabled={!alarmSettingsReady || savingAlarmSettings}
+                      onChange={(event) => updateAlarmSettingsDraft({
+                        volume: Number(event.target.value),
+                      })}
+                    />
+                  </div>
+                </div>
+                <div className="alarm-preview-actions">
+                  <button
+                    className="secondary-action-button alarm-preview-button"
+                    type="button"
+                    aria-pressed={isPreviewingAlarm}
+                    disabled={!alarmSettingsReady}
+                    onClick={previewAlarm}
+                  >
+                    <Volume2 size={14} />
+                    {isPreviewingAlarm ? 'Previewing…' : 'Preview Sound'}
+                  </button>
+                  <button
+                    className="secondary-action-button alarm-preview-button"
+                    type="button"
+                    disabled={!isPreviewingAlarm}
+                    onClick={stopAlarmPreview}
+                  >
+                    <Pause size={14} />
+                    Stop Preview
+                  </button>
+                  <button
+                    className="save-settings-button"
+                    type="submit"
+                    disabled={!alarmSettingsReady || savingAlarmSettings}
+                  >
+                    {savingAlarmSettings ? 'Saving…' : 'Save Alarm Settings'}
+                  </button>
+                </div>
+                {alarmSettingsMessage && (
+                  <p className="timer-settings-feedback timer-settings-success" role="status">
+                    {alarmSettingsMessage}
+                  </p>
+                )}
+                {alarmSettingsError && (
+                  <p className="timer-settings-feedback timer-settings-error" role="alert">
+                    {alarmSettingsError}
+                  </p>
+                )}
               </form>
             </section>
 

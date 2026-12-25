@@ -1,4 +1,5 @@
 import type {
+  AlarmSettingsApi,
   SpotifyApi,
   TimerSettingsApi,
   WorkItemsApi,
@@ -6,6 +7,7 @@ import type {
 
 declare global {
   interface Window {
+    alarmSettings: AlarmSettingsApi
     spotify: SpotifyApi
     workItems: WorkItemsApi
     timerSettings: TimerSettingsApi
