@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from 'react'
 import {
   AlarmClock,
   Check,
@@ -44,6 +52,7 @@ type SessionMode = 'focus' | 'short' | 'long'
 type TimerSettingsForm = Record<keyof TimerSettings, string>
 
 const SESSION_CYCLE_MARKERS = 4
+const SETTINGS_FEEDBACK_TIMEOUT_MS = 20_000
 const ALARM_SOUND_OPTIONS: { value: AlarmSound; label: string }[] = [
   { value: 'gentle-bell', label: 'Gentle Bell' },
   { value: 'soft-chime', label: 'Soft Chime' },
@@ -76,6 +85,20 @@ function getSessionDurationSeconds(mode: SessionMode, settings: TimerSettings): 
     long: settings.longBreakMinutes,
   }[mode]
   return minutes * 60
+}
+
+function useAutoClearMessage(
+  message: string,
+  setMessage: Dispatch<SetStateAction<string>>,
+): void {
+  useEffect(() => {
+    if (!message) return
+    const timeout = window.setTimeout(
+      () => setMessage(''),
+      SETTINGS_FEEDBACK_TIMEOUT_MS,
+    )
+    return () => window.clearTimeout(timeout)
+  }, [message, setMessage])
 }
 
 function createTimerSettingsForm(settings: TimerSettings): TimerSettingsForm {
@@ -161,6 +184,10 @@ function App(): React.JSX.Element {
   }
   const alarmSoundService = alarmSoundServiceRef.current
   const settingsReady = timerSettingsReady && alarmSettingsReady
+  useAutoClearMessage(alarmSettingsMessage, setAlarmSettingsMessage)
+  useAutoClearMessage(alarmSettingsError, setAlarmSettingsError)
+  useAutoClearMessage(timerSettingsMessage, setTimerSettingsMessage)
+  useAutoClearMessage(timerSettingsError, setTimerSettingsError)
   const timerStateRef = useRef({
     mode,
     isRunning,
@@ -905,6 +932,13 @@ function App(): React.JSX.Element {
             </section>
 
             <section className="alarm-settings-section" aria-labelledby="alarm-settings-title">
+              {alarmSettingsMessage && (
+                <div className="timer-settings-feedback-group">
+                  <p className="timer-settings-feedback timer-settings-success" role="status">
+                    {alarmSettingsMessage}
+                  </p>
+                </div>
+              )}
               <h3 id="alarm-settings-title">Alarm Sound</h3>
               <p className="timer-settings-caption">Choose what you hear when a timer session ends.</p>
               <form onSubmit={saveAlarmSettings}>
@@ -979,11 +1013,6 @@ function App(): React.JSX.Element {
                     {savingAlarmSettings ? 'Saving…' : 'Save Alarm Settings'}
                   </button>
                 </div>
-                {alarmSettingsMessage && (
-                  <p className="timer-settings-feedback timer-settings-success" role="status">
-                    {alarmSettingsMessage}
-                  </p>
-                )}
                 {alarmSettingsError && (
                   <p className="timer-settings-feedback timer-settings-error" role="alert">
                     {alarmSettingsError}
