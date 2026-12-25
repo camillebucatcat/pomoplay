@@ -202,8 +202,8 @@ export class SpotifyService {
 
   async getCurrentTrack(): Promise<SpotifyTrack | null> {
     try {
-      const playback = await this.request<SpotifyPlayback>('/me/player')
-      if (!playback.item) return null
+      const playback = await this.request<SpotifyPlayback | undefined>('/me/player')
+      if (!playback?.item) return null
       return {
         name: playback.item.name,
         artists: playback.item.artists.map((artist) => artist.name),
