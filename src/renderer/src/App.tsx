@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   AlarmClock,
   Check,
@@ -34,7 +34,7 @@ import type {
 type SessionMode = 'focus' | 'short' | 'long'
 
 const SESSION_MINUTES: Record<SessionMode, number> = {
-  focus: 25,
+  focus: 1,
   short: 5,
   long: 15,
 }
@@ -50,6 +50,14 @@ function App(): React.JSX.Element {
   const [secondsLeft, setSecondsLeft] = useState(SESSION_MINUTES.focus * 60)
   const [isRunning, setIsRunning] = useState(false)
   const [completedSessions, setCompletedSessions] = useState(0)
+  const [workItemsData, setWorkItemsData] = useState<WorkItemsSnapshot>({
+    projects: [],
+    tasks: [],
+  })
+  const [workItemsLoading, setWorkItemsLoading] = useState(true)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
+  const completionHandled = useRef(false)
   const [connection, setConnection] = useState<SpotifyConnection | null>(null)
   const [clientId, setClientId] = useState('')
   const [track, setTrack] = useState<SpotifyTrack | null>(null)
@@ -65,6 +73,32 @@ function App(): React.JSX.Element {
       })
       .catch((cause: Error) => setError(cause.message))
   }, [])
+
+  useEffect(() => {
+    let active = true
+    void window.workItems.getData()
+      .then((items) => {
+        if (active) setWorkItemsData(items)
+      })
+      .catch((cause: Error) => {
+        if (active) setError(cause.message)
+      })
+      .finally(() => {
+        if (active) setWorkItemsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (
+      selectedTaskId &&
+      !workItemsData.tasks.some((task) => task.id === selectedTaskId)
+    ) {
+      setSelectedTaskId(null)
+    }
+  }, [selectedTaskId, workItemsData.tasks])
 
   useEffect(() => {
     if (!connection?.connected) {
@@ -102,8 +136,17 @@ function App(): React.JSX.Element {
   useEffect(() => {
     if (!isRunning || secondsLeft !== 0) return
     setIsRunning(false)
-    if (mode === 'focus') setCompletedSessions((count) => count + 1)
-  }, [isRunning, mode, secondsLeft])
+    if (mode === 'focus' && !completionHandled.current) {
+      completionHandled.current = true
+      setCompletedSessions((count) => count + 1)
+      if (activeTaskId) {
+        void window.workItems.completePomodoro(activeTaskId)
+          .then(setWorkItemsData)
+          .catch((cause: Error) => setError(cause.message))
+      }
+    }
+    setActiveTaskId(null)
+  }, [activeTaskId, isRunning, mode, secondsLeft])
 
   const totalSeconds = SESSION_MINUTES[mode] * 60
   const progress = 1 - secondsLeft / totalSeconds
@@ -117,6 +160,15 @@ function App(): React.JSX.Element {
     setMode(nextMode)
     setSecondsLeft(SESSION_MINUTES[nextMode] * 60)
     setIsRunning(false)
+    setActiveTaskId(null)
+    completionHandled.current = false
+  }
+
+  const resetTimer = () => {
+    setIsRunning(false)
+    setSecondsLeft(totalSeconds)
+    setActiveTaskId(null)
+    completionHandled.current = false
   }
 
   const connectSpotify = async () => {
@@ -177,6 +229,9 @@ function App(): React.JSX.Element {
 
   const ringRadius = 108
   const ringCircumference = 2 * Math.PI * ringRadius
+  const selectedTask = workItemsData.tasks.find((task) => task.id === selectedTaskId)
+  const taskSelectionLocked =
+    isRunning || (mode === 'focus' && secondsLeft > 0 && secondsLeft < totalSeconds)
 
   return (
     <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7">
@@ -217,6 +272,31 @@ function App(): React.JSX.Element {
             ))}
           </div>
 
+          <div className="timer-task-control">
+            <div className="timer-task-copy">
+              <span>{mode === 'focus' ? 'FOCUSING ON' : 'NEXT FOCUS TASK'}</span>
+              <strong>{selectedTask?.name ?? 'No task selected'}</strong>
+              {selectedTask && (
+                <small>
+                  {selectedTask.completedPomodoros}/{selectedTask.estimatedPomodoros} Pomodoros
+                </small>
+              )}
+            </div>
+            <select
+              aria-label="Select task for Pomodoro session"
+              value={selectedTaskId ?? ''}
+              disabled={taskSelectionLocked || workItemsLoading}
+              onChange={(event) => setSelectedTaskId(event.target.value || null)}
+            >
+              <option value="">No task</option>
+              {workItemsData.tasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.name} ({task.completedPomodoros}/{task.estimatedPomodoros})
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="timer-face" aria-label={`${timeLabel} remaining`}>
             <svg className="timer-ring" viewBox="0 0 240 240" aria-hidden="true">
               <circle className="ring-track" cx="120" cy="120" r={ringRadius} />
@@ -240,7 +320,7 @@ function App(): React.JSX.Element {
           <div className="timer-controls">
             <button
               className="round-control secondary-control"
-              onClick={() => setSecondsLeft(SESSION_MINUTES[mode] * 60)}
+              onClick={resetTimer}
               aria-label="Reset timer"
             >
               <RotateCcw size={17} />
@@ -248,8 +328,16 @@ function App(): React.JSX.Element {
             <button
               className="start-button"
               onClick={() => {
+                if (isRunning) {
+                  setIsRunning(false)
+                  return
+                }
                 if (secondsLeft === 0) setSecondsLeft(totalSeconds)
-                setIsRunning((running) => !running)
+                if (secondsLeft === totalSeconds || secondsLeft === 0) {
+                  completionHandled.current = false
+                  setActiveTaskId(mode === 'focus' ? selectedTaskId : null)
+                }
+                setIsRunning(true)
               }}
             >
               {isRunning ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
@@ -361,7 +449,13 @@ function App(): React.JSX.Element {
           </div>
         </aside>
 
-        <WorkItemsPanel onError={setError} />
+        <WorkItemsPanel
+          data={workItemsData}
+          loading={workItemsLoading}
+          lockedTaskId={activeTaskId}
+          onDataChange={setWorkItemsData}
+          onError={setError}
+        />
       </section>
 
       <footer className="page-footer mx-auto w-full max-w-5xl">
@@ -421,12 +515,18 @@ type WorkItemEditor =
   | null
 
 function WorkItemsPanel({
+  data,
+  loading,
+  lockedTaskId,
+  onDataChange,
   onError,
 }: {
+  data: WorkItemsSnapshot
+  loading: boolean
+  lockedTaskId: string | null
+  onDataChange: (data: WorkItemsSnapshot) => void
   onError: (message: string) => void
 }): React.JSX.Element {
-  const [data, setData] = useState<WorkItemsSnapshot>({ projects: [], tasks: [] })
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [filterProjectId, setFilterProjectId] = useState<string | null>(null)
   const [editor, setEditor] = useState<WorkItemEditor>(null)
@@ -437,23 +537,6 @@ function WorkItemsPanel({
     notes: '',
     projectId: null,
   })
-
-  useEffect(() => {
-    let active = true
-    void window.workItems.getData()
-      .then((items) => {
-        if (active) setData(items)
-      })
-      .catch((cause: Error) => {
-        if (active) onError(cause.message)
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [onError])
 
   const filteredTasks = useMemo(
     () =>
@@ -496,7 +579,7 @@ function WorkItemsPanel({
           : editor.id
             ? await window.workItems.updateTask(editor.id, taskForm)
             : await window.workItems.createTask(taskForm)
-      setData(updated)
+      onDataChange(updated)
       setEditor(null)
     } catch (cause) {
       onError((cause as Error).message)
@@ -507,7 +590,7 @@ function WorkItemsPanel({
 
   const toggleTask = async (id: string) => {
     try {
-      setData(await window.workItems.toggleTask(id))
+      onDataChange(await window.workItems.toggleTask(id))
     } catch (cause) {
       onError((cause as Error).message)
     }
@@ -515,7 +598,7 @@ function WorkItemsPanel({
 
   const deleteTask = async (id: string) => {
     try {
-      setData(await window.workItems.deleteTask(id))
+      onDataChange(await window.workItems.deleteTask(id))
     } catch (cause) {
       onError((cause as Error).message)
     }
@@ -530,7 +613,7 @@ function WorkItemsPanel({
       return
     }
     try {
-      setData(await window.workItems.deleteProject(project.id))
+      onDataChange(await window.workItems.deleteProject(project.id))
       setFilterProjectId((current) =>
         current === project.id ? null : current,
       )
@@ -628,7 +711,28 @@ function WorkItemsPanel({
                   </div>
                   {task.notes && <p className="task-notes">{task.notes}</p>}
                   <div className="task-meta">
-                    <span><CheckCircle2 size={13} /> {task.estimatedPomodoros} {task.estimatedPomodoros === 1 ? 'Pomodoro' : 'Pomodoros'}</span>
+                    <span>
+                      <CheckCircle2 size={13} />
+                      {task.completedPomodoros}/{task.estimatedPomodoros} Pomodoros
+                    </span>
+                  </div>
+                  <div
+                    className="task-progress"
+                    role="progressbar"
+                    aria-label={`${task.name} Pomodoro progress`}
+                    aria-valuemin={0}
+                    aria-valuemax={task.estimatedPomodoros}
+                    aria-valuenow={Math.min(task.completedPomodoros, task.estimatedPomodoros)}
+                    aria-valuetext={`${task.completedPomodoros} of ${task.estimatedPomodoros} Pomodoros completed`}
+                  >
+                    <span
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          (task.completedPomodoros / task.estimatedPomodoros) * 100,
+                        )}%`,
+                      }}
+                    />
                   </div>
                 </div>
                 <div className="task-row-actions">
@@ -644,6 +748,7 @@ function WorkItemsPanel({
                     className="project-action-icon delete-task-button"
                     aria-label={`Delete ${task.name}`}
                     title={`Delete ${task.name}`}
+                    disabled={task.id === lockedTaskId}
                     onClick={() => void deleteTask(task.id)}
                   >
                     <Trash2 size={14} />

@@ -48,6 +48,14 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .mode-tabs { display: flex; align-items: center; padding: 4px; background: #f4f3ee; border-radius: 12px; margin-top: 23px; gap: 2px; }
 .mode-tab { border: 0; background: transparent; color: #8d9187; padding: 9px 16px; border-radius: 9px; font-size: 11px; transition: all .2s ease; }
 .mode-tab.active { color: #56604e; background: #fff; box-shadow: 0 2px 6px rgba(60, 67, 53, .07); font-weight: 620; }
+.timer-task-control { display: flex; width: min(100%, 360px); align-items: center; justify-content: space-between; gap: 12px; margin-top: 15px; padding: 9px 11px; border: 1px solid #eeede6; border-radius: 12px; background: rgba(250,250,247,.8); }
+.timer-task-copy { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.timer-task-copy > span { color: #a0a297; font-size: 8px; font-weight: 680; letter-spacing: .9px; }
+.timer-task-copy strong { overflow: hidden; color: #626a5b; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 610; }
+.timer-task-copy small { color: #9a9d92; font-size: 8px; }
+.timer-task-control select { width: min(48%, 165px); min-width: 100px; height: 32px; padding: 0 8px; border: 1px solid #e8e7df; border-radius: 8px; outline: none; background: white; color: #73796d; font-size: 9px; }
+.timer-task-control select:focus { border-color: #aab69e; box-shadow: 0 0 0 3px #eef1e9; }
+.timer-task-control select:disabled { cursor: not-allowed; opacity: .7; }
 .timer-face { width: min(280px, 71vw); aspect-ratio: 1; margin: 30px auto 16px; position: relative; display: grid; place-items: center; }
 .timer-ring { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .ring-track, .ring-progress { fill: none; stroke-width: 2.4; }
@@ -183,6 +191,8 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .task-meta { display: flex; align-items: center; gap: 10px; color: #9c9e94; font-size: 9px; }
 .task-meta span { display: inline-flex; align-items: center; gap: 5px; }
 .task-meta svg { color: #a5ad97; }
+.task-progress { width: min(100%, 230px); height: 4px; overflow: hidden; margin-top: 8px; border-radius: 99px; background: #eeefe9; }
+.task-progress > span { display: block; height: 100%; border-radius: inherit; background: #9eac8e; transition: width .25s ease; }
 .task-row-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; opacity: .8; }
 .task-empty { display: flex; min-height: 105px; align-items: center; justify-content: center; gap: 12px; color: #9a9c92; font-size: 10px; }
 .task-empty strong { color: #777e70; font-size: 10px; font-weight: 620; }
@@ -226,6 +236,8 @@ button:disabled { cursor: not-allowed; opacity: .65; }
   .mode-tab { padding-inline: 11px; }
   .session-message { font-size: 9px; }
   .timer-card { min-height: 500px; padding-inline: 15px; }
+  .timer-task-control { gap: 6px; padding-inline: 8px; }
+  .timer-task-control select { width: 43%; min-width: 90px; }
   .work-panel-actions span { display: none; }
   .work-panel-actions button { width: 36px; padding-inline: 0; }
   .task-form-row { grid-template-columns: 1fr; gap: 0; }

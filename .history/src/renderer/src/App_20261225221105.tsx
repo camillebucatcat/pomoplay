@@ -1,0 +1,876 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  AlarmClock,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  CircleHelp,
+  FolderPlus,
+  Headphones,
+  ListTodo,
+  Pause,
+  Play,
+  Plus,
+  Pencil,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react'
+import type {
+  PomodoroProject,
+  PomodoroTask,
+  PomodoroTaskInput,
+  SpotifyConnection,
+  SpotifyProfile,
+  SpotifyTrack,
+  WorkItemsSnapshot,
+} from '../../shared/types'
+
+type SessionMode = 'focus' | 'short' | 'long'
+
+const SESSION_MINUTES: Record<SessionMode, number> = {
+  focus: 1,
+  short: 5,
+  long: 15,
+}
+
+const MODE_LABELS: Record<SessionMode, string> = {
+  focus: 'Focus',
+  short: 'Short break',
+  long: 'Long break',
+}
+
+function App(): React.JSX.Element {
+  const [mode, setMode] = useState<SessionMode>('focus')
+  const [secondsLeft, setSecondsLeft] = useState(SESSION_MINUTES.focus * 60)
+  const [isRunning, setIsRunning] = useState(false)
+  const [completedSessions, setCompletedSessions] = useState(0)
+  const [workItemsData, setWorkItemsData] = useState<WorkItemsSnapshot>({
+    projects: [],
+    tasks: [],
+  })
+  const [workItemsLoading, setWorkItemsLoading] = useState(true)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
+  const completionHandled = useRef(false)
+  const [connection, setConnection] = useState<SpotifyConnection | null>(null)
+  const [clientId, setClientId] = useState('')
+  const [track, setTrack] = useState<SpotifyTrack | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+
+  useEffect(() => {
+    void window.spotify.getConnection()
+      .then((status) => {
+        setConnection(status)
+        if (status.clientId) setClientId(status.clientId)
+      })
+      .catch((cause: Error) => setError(cause.message))
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void window.workItems.getData()
+      .then((items) => {
+        if (active) setWorkItemsData(items)
+      })
+      .catch((cause: Error) => {
+        if (active) setError(cause.message)
+      })
+      .finally(() => {
+        if (active) setWorkItemsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (
+      selectedTaskId &&
+      !workItemsData.tasks.some((task) => task.id === selectedTaskId)
+    ) {
+      setSelectedTaskId(null)
+    }
+  }, [selectedTaskId, workItemsData.tasks])
+
+  useEffect(() => {
+    if (!connection?.connected) {
+      setTrack(null)
+      return
+    }
+    let active = true
+    const updateTrack = async () => {
+      try {
+        const current = await window.spotify.getCurrentTrack()
+        if (active) {
+          setTrack(current)
+          setError('')
+        }
+      } catch (cause) {
+        if (active) setError((cause as Error).message)
+      }
+    }
+    void updateTrack()
+    const interval = window.setInterval(() => void updateTrack(), 6000)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [connection?.connected])
+
+  useEffect(() => {
+    if (!isRunning) return
+    const timer = window.setInterval(() => {
+      setSecondsLeft((remaining) => Math.max(0, remaining - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [isRunning, mode])
+
+  useEffect(() => {
+    if (!isRunning || secondsLeft !== 0) return
+    setIsRunning(false)
+    if (mode === 'focus' && !completionHandled.current) {
+      completionHandled.current = true
+      setCompletedSessions((count) => count + 1)
+      if (activeTaskId) {
+        void window.workItems.completePomodoro(activeTaskId)
+          .then(setWorkItemsData)
+          .catch((cause: Error) => setError(cause.message))
+      }
+    }
+    setActiveTaskId(null)
+  }, [activeTaskId, isRunning, mode, secondsLeft])
+
+  const totalSeconds = SESSION_MINUTES[mode] * 60
+  const progress = 1 - secondsLeft / totalSeconds
+  const timeLabel = useMemo(() => {
+    const minutes = Math.floor(secondsLeft / 60).toString().padStart(2, '0')
+    const seconds = (secondsLeft % 60).toString().padStart(2, '0')
+    return `${minutes}:${seconds}`
+  }, [secondsLeft])
+
+  const changeMode = (nextMode: SessionMode) => {
+    setMode(nextMode)
+    setSecondsLeft(SESSION_MINUTES[nextMode] * 60)
+    setIsRunning(false)
+    setActiveTaskId(null)
+    completionHandled.current = false
+  }
+
+  const resetTimer = () => {
+    setIsRunning(false)
+    setSecondsLeft(totalSeconds)
+    setActiveTaskId(null)
+    completionHandled.current = false
+  }
+
+  const connectSpotify = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const profile: SpotifyProfile = await window.spotify.connect()
+      setConnection({ connected: true, configured: true, profile })
+    } catch (cause) {
+      setError((cause as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveClientId = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await window.spotify.setClientId(clientId)
+      setConnection((current) => ({
+        connected: current?.connected ?? false,
+        configured: true,
+        clientId: clientId.trim(),
+        ...(current?.profile ? { profile: current.profile } : {}),
+      }))
+      setShowSettings(false)
+    } catch (cause) {
+      setError((cause as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const runPlayback = async (action: () => Promise<void>) => {
+    try {
+      setError('')
+      await action()
+      const current = await window.spotify.getCurrentTrack()
+      setTrack(current)
+    } catch (cause) {
+      setError((cause as Error).message)
+    }
+  }
+
+  const disconnectSpotify = async () => {
+    setBusy(true)
+    try {
+      await window.spotify.disconnect()
+      setConnection({ connected: false, configured: connection?.configured ?? false })
+      setTrack(null)
+    } catch (cause) {
+      setError((cause as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const ringRadius = 108
+  const ringCircumference = 2 * Math.PI * ringRadius
+  const selectedTask = workItemsData.tasks.find((task) => task.id === selectedTaskId)
+  const taskSelectionLocked =
+    isRunning || (mode === 'focus' && secondsLeft > 0 && secondsLeft < totalSeconds)
+
+  return (
+    <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
+        <a className="brand" href="#" aria-label="PomoPlay home">
+          <span className="brand-mark"><AlarmClock size={18} strokeWidth={2.2} /></span>
+          <span className="brand-name">pomo<span>play</span></span>
+        </a>
+        <div className="header-actions">
+          <span className="today-label"><Sparkles size={14} /> A little more present</span>
+          <button
+            className="icon-button settings-trigger"
+            aria-label="Spotify settings"
+            onClick={() => setShowSettings((show) => !show)}
+          >
+            <SlidersHorizontal size={17} />
+          </button>
+        </div>
+      </header>
+
+      <section className="workspace mx-auto grid w-full max-w-5xl gap-5 lg:grid-cols-[1.13fr_0.87fr]">
+        <section className="timer-card panel">
+          <div className="timer-card-top">
+            <div className="eyebrow"><span className="status-dot" /> YOUR LITTLE FOCUS SPACE</div>
+          </div>
+
+          <div className="mode-tabs" role="tablist" aria-label="Pomodoro mode">
+            {(['focus', 'short', 'long'] as const).map((item) => (
+              <button
+                key={item}
+                role="tab"
+                aria-selected={mode === item}
+                className={`mode-tab ${mode === item ? 'active' : ''}`}
+                onClick={() => changeMode(item)}
+              >
+                {MODE_LABELS[item]}
+              </button>
+            ))}
+          </div>
+
+          <div className="timer-task-control">
+            <div className="timer-task-copy">
+              <span>{mode === 'focus' ? 'FOCUSING ON' : 'NEXT FOCUS TASK'}</span>
+              <strong>{selectedTask?.name ?? 'No task selected'}</strong>
+              {selectedTask && (
+                <small>
+                  {selectedTask.completedPomodoros}/{selectedTask.estimatedPomodoros} Pomodoros
+                </small>
+              )}
+            </div>
+            <select
+              aria-label="Select task for Pomodoro session"
+              value={selectedTaskId ?? ''}
+              disabled={taskSelectionLocked || workItemsLoading}
+              onChange={(event) => setSelectedTaskId(event.target.value || null)}
+            >
+              <option value="">No task</option>
+              {workItemsData.tasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.name} ({task.completedPomodoros}/{task.estimatedPomodoros})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="timer-face" aria-label={`${timeLabel} remaining`}>
+            <svg className="timer-ring" viewBox="0 0 240 240" aria-hidden="true">
+              <circle className="ring-track" cx="120" cy="120" r={ringRadius} />
+              <circle
+                className="ring-progress"
+                cx="120"
+                cy="120"
+                r={ringRadius}
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringCircumference * (1 - progress)}
+              />
+            </svg>
+            <div className="timer-readout">
+              <span className="timer-time">{timeLabel}</span>
+              <span className="timer-caption">{isRunning ? 'you’re in the zone' : 'take it one thing at a time'}</span>
+            </div>
+            <span className="timer-orbit orbit-one" />
+            <span className="timer-orbit orbit-two" />
+          </div>
+
+          <div className="timer-controls">
+            <button
+              className="round-control secondary-control"
+              onClick={resetTimer}
+              aria-label="Reset timer"
+            >
+              <RotateCcw size={17} />
+            </button>
+            <button
+              className="start-button"
+              onClick={() => {
+                if (isRunning) {
+                  setIsRunning(false)
+                  return
+                }
+                if (secondsLeft === 0) setSecondsLeft(totalSeconds)
+                if (secondsLeft === totalSeconds || secondsLeft === 0) {
+                  completionHandled.current = false
+                  setActiveTaskId(mode === 'focus' ? selectedTaskId : null)
+                }
+                setIsRunning(true)
+              }}
+            >
+              {isRunning ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+              <span>{isRunning ? 'Pause' : secondsLeft === 0 ? 'Start again' : 'Start focus'}</span>
+            </button>
+            <button
+              className="round-control secondary-control"
+              onClick={() => changeMode(mode === 'focus' ? 'short' : 'focus')}
+              aria-label="Skip to next session"
+            >
+              <ChevronRight size={19} />
+            </button>
+          </div>
+
+          <div className="session-footer">
+            <span className="session-message"><span className="tiny-sun">✳</span> Small steps count.</span>
+            <div className="session-count" aria-label={`${completedSessions} sessions completed`}>
+              {Array.from({ length: 4 }, (_, index) => (
+                <span key={index} className={`session-seed ${index < completedSessions % 5 ? 'done' : ''}`} />
+              ))}
+              <span className="session-count-label">{completedSessions} today</span>
+            </div>
+          </div>
+        </section>
+
+        <aside className="side-column">
+          <section className="welcome-card panel">
+            <div className="welcome-copy">
+              <span className="welcome-kicker">A gentle reminder</span>
+              <h1>Make room<br />for <em>one thing.</em></h1>
+              <p>Good things grow when you give them your full attention.</p>
+            </div>
+            <div className="plant-art" aria-hidden="true">
+              <div className="plant-leaf leaf-a" /><div className="plant-leaf leaf-b" />
+              <div className="plant-leaf leaf-c" /><div className="plant-leaf leaf-d" />
+              <div className="plant-stem" /><div className="plant-pot" />
+            </div>
+            <span className="decor-sparkle sparkle-a">✳</span>
+            <span className="decor-sparkle sparkle-b">·</span>
+          </section>
+
+          <section className="music-card panel">
+            <div className="music-heading">
+              <div className="music-title">
+                <span className="spotify-icon"><Headphones size={17} /></span>
+                <div>
+                  <h2>Focus soundtrack</h2>
+                  <p>{connection?.connected ? `Connected as ${connection.profile?.displayName ?? 'Spotify'}` : 'A little music, if you like'}</p>
+                </div>
+              </div>
+              {connection?.connected && (
+                <button className="text-button disconnect-link" onClick={() => void disconnectSpotify()}>
+                  Disconnect
+                </button>
+              )}
+            </div>
+
+            {connection?.connected ? (
+              <div className="track-area">
+                <div className="track-card">
+                  {track?.artworkUrl ? (
+                    <img className="album-art" src={track.artworkUrl} alt={`${track.album} album cover`} />
+                  ) : (
+                    <div className="album-placeholder"><Volume2 size={20} /></div>
+                  )}
+                  <div className="track-copy">
+                    <span className="track-name">{track?.name ?? 'Nothing playing right now'}</span>
+                    <span className="track-artist">{track ? `${track.artists.join(', ')} · ${track.album}` : 'Choose something soothing on Spotify'}</span>
+                  </div>
+                  <button
+                    className="play-track-button"
+                    aria-label={track?.isPlaying ? 'Pause Spotify' : 'Play Spotify'}
+                    onClick={() => void runPlayback(track?.isPlaying ? window.spotify.pause : window.spotify.play)}
+                  >
+                    {track?.isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                  </button>
+                </div>
+                <div className="playback-row">
+                  <button className="playback-button" aria-label="Previous track" onClick={() => void runPlayback(window.spotify.previous)}><SkipBack size={16} fill="currentColor" /></button>
+                  <span className="playback-hint">Playing from your Spotify device</span>
+                  <button className="playback-button" aria-label="Next track" onClick={() => void runPlayback(window.spotify.next)}><SkipForward size={16} fill="currentColor" /></button>
+                </div>
+              </div>
+            ) : (
+              <div className="connect-content">
+                <p>Bring your own soundtrack. Your music keeps playing while you focus.</p>
+                {connection?.configured ? (
+                  <button className="connect-button" disabled={busy} onClick={() => void connectSpotify()}>
+                    {busy ? <span className="spinner" /> : <span className="spotify-glyph">◉</span>}
+                    {busy ? 'Waiting for Spotify…' : 'Connect Spotify'}
+                  </button>
+                ) : (
+                  <button className="connect-button" onClick={() => setShowSettings(true)}>
+                    <span className="spotify-glyph">◉</span> Set up Spotify
+                  </button>
+                )}
+              </div>
+            )}
+            {busy && connection?.configured && !connection?.connected && (
+              <button className="cancel-auth" onClick={() => void window.spotify.cancelConnect()}>
+                <X size={13} /> Cancel sign in
+              </button>
+            )}
+          </section>
+
+          <div className="tip-card">
+            <span className="tip-icon"><CircleHelp size={15} /></span>
+            <p><strong>A small tip</strong> — Focus for 25 minutes, then give yourself a proper little break.</p>
+          </div>
+        </aside>
+
+        <WorkItemsPanel
+          data={workItemsData}
+          loading={workItemsLoading}
+          lockedTaskId={activeTaskId}
+          onDataChange={setWorkItemsData}
+          onError={setError}
+        />
+      </section>
+
+      <footer className="page-footer mx-auto w-full max-w-5xl">
+        <span>Made for slower, more thoughtful days.</span>
+        <span className="footer-flower">✳</span>
+      </footer>
+
+      {error && (
+        <div className="error-toast" role="alert">
+          <span>{error}</span>
+          <button aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button>
+        </div>
+      )}
+
+      {showSettings && (
+        <div className="modal-backdrop" onClick={() => setShowSettings(false)}>
+          <section
+            className="settings-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button className="modal-close icon-button" aria-label="Close settings" onClick={() => setShowSettings(false)}><X size={17} /></button>
+            <span className="settings-icon"><SlidersHorizontal size={18} /></span>
+            <h2 id="settings-title">Your Spotify setup</h2>
+            <p>Create a Spotify app in the Developer Dashboard, then paste its client ID here. Your ID is stored locally on this device.</p>
+            <label htmlFor="client-id">Spotify client ID</label>
+            <input
+              id="client-id"
+              value={clientId}
+              onChange={(event) => setClientId(event.target.value)}
+              placeholder="Paste your client ID"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <div className="redirect-note">
+              <span className="redirect-check"><Check size={12} /></span>
+              <p>Set your app’s redirect URI to <code>http://127.0.0.1:8888/callback</code> in Spotify’s dashboard.</p>
+            </div>
+            <button className="save-settings-button" disabled={busy || !clientId.trim()} onClick={() => void saveClientId()}>
+              {busy ? 'Saving…' : 'Save client ID'}
+            </button>
+            <a className="dashboard-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">
+              Open Spotify Developer Dashboard <ChevronRight size={14} />
+            </a>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
+
+type WorkItemEditor =
+  | { kind: 'project'; id: string | null }
+  | { kind: 'task'; id: string | null }
+  | null
+
+function WorkItemsPanel({
+  data,
+  loading,
+  lockedTaskId,
+  onDataChange,
+  onError,
+}: {
+  data: WorkItemsSnapshot
+  loading: boolean
+  lockedTaskId: string | null
+  onDataChange: (data: WorkItemsSnapshot) => void
+  onError: (message: string) => void
+}): React.JSX.Element {
+  const [saving, setSaving] = useState(false)
+  const [filterProjectId, setFilterProjectId] = useState<string | null>(null)
+  const [editor, setEditor] = useState<WorkItemEditor>(null)
+  const [projectName, setProjectName] = useState('')
+  const [taskForm, setTaskForm] = useState<PomodoroTaskInput>({
+    name: '',
+    estimatedPomodoros: 1,
+    notes: '',
+    projectId: null,
+  })
+
+  const filteredTasks = useMemo(
+    () =>
+      data.tasks.filter(
+        (task) => filterProjectId === null || task.projectId === filterProjectId,
+      ),
+    [data.tasks, filterProjectId],
+  )
+
+  const openProjectEditor = (project?: PomodoroProject) => {
+    setProjectName(project?.name ?? '')
+    setEditor({ kind: 'project', id: project?.id ?? null })
+  }
+
+  const openTaskEditor = (task?: PomodoroTask) => {
+    setTaskForm(
+      task
+        ? {
+            name: task.name,
+            estimatedPomodoros: task.estimatedPomodoros,
+            notes: task.notes,
+            projectId: task.projectId,
+          }
+        : { name: '', estimatedPomodoros: 1, notes: '', projectId: null },
+    )
+    setEditor({ kind: 'task', id: task?.id ?? null })
+  }
+
+  const saveEditor = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editor) return
+    setSaving(true)
+    onError('')
+    try {
+      const updated =
+        editor.kind === 'project'
+          ? editor.id
+            ? await window.workItems.updateProject(editor.id, projectName)
+            : await window.workItems.createProject(projectName)
+          : editor.id
+            ? await window.workItems.updateTask(editor.id, taskForm)
+            : await window.workItems.createTask(taskForm)
+      onDataChange(updated)
+      setEditor(null)
+    } catch (cause) {
+      onError((cause as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleTask = async (id: string) => {
+    try {
+      onDataChange(await window.workItems.toggleTask(id))
+    } catch (cause) {
+      onError((cause as Error).message)
+    }
+  }
+
+  const deleteTask = async (id: string) => {
+    try {
+      onDataChange(await window.workItems.deleteTask(id))
+    } catch (cause) {
+      onError((cause as Error).message)
+    }
+  }
+
+  const deleteProject = async (project: PomodoroProject) => {
+    if (
+      !window.confirm(
+        `Delete "${project.name}"? Its tasks will be kept without a project.`,
+      )
+    ) {
+      return
+    }
+    try {
+      onDataChange(await window.workItems.deleteProject(project.id))
+      setFilterProjectId((current) =>
+        current === project.id ? null : current,
+      )
+    } catch (cause) {
+      onError((cause as Error).message)
+    }
+  }
+
+  return (
+    <section className="work-panel panel lg:col-span-2" aria-labelledby="work-title">
+      <div className="work-panel-header">
+        <div>
+          <div className="eyebrow"><span className="status-dot" /> YOUR WORKSPACE</div>
+          <h2 id="work-title">Projects &amp; tasks</h2>
+          <p>Keep your next small steps close by.</p>
+        </div>
+        <div className="work-panel-actions">
+          <button className="secondary-action-button" onClick={() => openProjectEditor()}>
+            <FolderPlus size={15} /> <span>New project</span>
+          </button>
+          <button className="primary-action-button" onClick={() => openTaskEditor()}>
+            <Plus size={16} /> <span>Add task</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="project-filters" aria-label="Filter tasks by project">
+        <button
+          className={`project-filter ${filterProjectId === null ? 'active' : ''}`}
+          onClick={() => setFilterProjectId(null)}
+        >
+          All tasks <span>{data.tasks.length}</span>
+        </button>
+        {data.projects.map((project) => {
+          const taskCount = data.tasks.filter((task) => task.projectId === project.id).length
+          return (
+            <div className="project-filter-group" key={project.id}>
+              <button
+                className={`project-filter ${filterProjectId === project.id ? 'active' : ''}`}
+                onClick={() => setFilterProjectId(project.id)}
+              >
+                <span className="project-filter-dot" />
+                {project.name} <span>{taskCount}</span>
+              </button>
+              <button
+                className="project-action-icon"
+                aria-label={`Edit ${project.name}`}
+                title={`Edit ${project.name}`}
+                onClick={() => openProjectEditor(project)}
+              >
+                <Pencil size={12} />
+              </button>
+              <button
+                className="project-action-icon"
+                aria-label={`Delete ${project.name}`}
+                title={`Delete ${project.name}`}
+                onClick={() => void deleteProject(project)}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="task-list" aria-live="polite">
+        {loading ? (
+          <div className="task-empty"><span className="spinner" /> Loading your tasks…</div>
+        ) : filteredTasks.length === 0 ? (
+          <div className="task-empty">
+            <span className="task-empty-icon"><ListTodo size={19} /></span>
+            <div>
+              <strong>{data.tasks.length === 0 ? 'A fresh page.' : 'No tasks in this project yet.'}</strong>
+              <p>{data.tasks.length === 0 ? 'Add a task to give your next focus session a direction.' : 'Add a task or choose another project.'}</p>
+            </div>
+          </div>
+        ) : (
+          filteredTasks.map((task) => {
+            const project = data.projects.find((item) => item.id === task.projectId)
+            return (
+              <article className={`task-row ${task.completed ? 'completed' : ''}`} key={task.id}>
+                <button
+                  className={`task-complete-button ${task.completed ? 'checked' : ''}`}
+                  aria-label={task.completed ? `Mark ${task.name} incomplete` : `Complete ${task.name}`}
+                  aria-pressed={task.completed}
+                  onClick={() => void toggleTask(task.id)}
+                >
+                  {task.completed && <Check size={13} />}
+                </button>
+                <div className="task-main">
+                  <div className="task-title-line">
+                    <h3>{task.name}</h3>
+                    {project && <span className="task-project-tag">{project.name}</span>}
+                    {!project && task.projectId && <span className="task-project-tag orphaned">Unassigned</span>}
+                  </div>
+                  {task.notes && <p className="task-notes">{task.notes}</p>}
+                  <div className="task-meta">
+                    <span>
+                      <CheckCircle2 size={13} />
+                      {task.completedPomodoros}/{task.estimatedPomodoros} Pomodoros
+                    </span>
+                  </div>
+                  <div
+                    className="task-progress"
+                    role="progressbar"
+                    aria-label={`${task.name} Pomodoro progress`}
+                    aria-valuemin={0}
+                    aria-valuemax={task.estimatedPomodoros}
+                    aria-valuenow={Math.min(task.completedPomodoros, task.estimatedPomodoros)}
+                    aria-valuetext={`${task.completedPomodoros} of ${task.estimatedPomodoros} Pomodoros completed`}
+                  >
+                    <span
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          (task.completedPomodoros / task.estimatedPomodoros) * 100,
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="task-row-actions">
+                  <button
+                    className="project-action-icon"
+                    aria-label={`Edit ${task.name}`}
+                    title={`Edit ${task.name}`}
+                    onClick={() => openTaskEditor(task)}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    className="project-action-icon delete-task-button"
+                    aria-label={`Delete ${task.name}`}
+                    title={`Delete ${task.name}`}
+                    disabled={task.id === lockedTaskId}
+                    onClick={() => void deleteTask(task.id)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </article>
+            )
+          })
+        )}
+      </div>
+
+      {editor && (
+        <div className="modal-backdrop" onClick={() => !saving && setEditor(null)}>
+          <form
+            className="settings-modal work-editor-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="work-editor-title"
+            onSubmit={(event) => void saveEditor(event)}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close icon-button"
+              aria-label="Close form"
+              disabled={saving}
+              onClick={() => setEditor(null)}
+            >
+              <X size={17} />
+            </button>
+            <span className="settings-icon">
+              {editor.kind === 'project' ? <FolderPlus size={18} /> : <ListTodo size={18} />}
+            </span>
+            <h2 id="work-editor-title">
+              {editor.kind === 'project'
+                ? editor.id ? 'Edit project' : 'Create a project'
+                : editor.id ? 'Edit task' : 'Add a task'}
+            </h2>
+            {editor.kind === 'project' ? (
+              <>
+                <label htmlFor="project-name">Project name</label>
+                <input
+                  id="project-name"
+                  value={projectName}
+                  onChange={(event) => setProjectName(event.target.value)}
+                  maxLength={100}
+                  autoFocus
+                  required
+                />
+              </>
+            ) : (
+              <div className="task-form-fields">
+                <label htmlFor="task-name">Task name</label>
+                <input
+                  id="task-name"
+                  value={taskForm.name}
+                  onChange={(event) =>
+                    setTaskForm((current) => ({ ...current, name: event.target.value }))
+                  }
+                  maxLength={200}
+                  autoFocus
+                  required
+                />
+                <div className="task-form-row">
+                  <div>
+                    <label htmlFor="task-pomodoros">Estimated Pomodoros</label>
+                    <input
+                      id="task-pomodoros"
+                      type="number"
+                      min={1}
+                      max={99}
+                      step={1}
+                      value={taskForm.estimatedPomodoros}
+                      onChange={(event) =>
+                        setTaskForm((current) => ({
+                          ...current,
+                          estimatedPomodoros: Number(event.target.value),
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="task-project">Project</label>
+                    <select
+                      id="task-project"
+                      value={taskForm.projectId ?? ''}
+                      onChange={(event) =>
+                        setTaskForm((current) => ({
+                          ...current,
+                          projectId: event.target.value || null,
+                        }))
+                      }
+                    >
+                      <option value="">No project</option>
+                      {data.projects.map((project) => (
+                        <option key={project.id} value={project.id}>{project.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <label htmlFor="task-notes">Notes</label>
+                <textarea
+                  id="task-notes"
+                  value={taskForm.notes}
+                  onChange={(event) =>
+                    setTaskForm((current) => ({ ...current, notes: event.target.value }))
+                  }
+                  maxLength={5000}
+                  rows={4}
+                  placeholder="Add a few helpful details…"
+                />
+              </div>
+            )}
+            <button className="save-settings-button" type="submit" disabled={saving}>
+              {saving ? 'Saving…' : editor.kind === 'project' ? 'Save project' : 'Save task'}
+            </button>
+          </form>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export default App

@@ -27,6 +27,7 @@ export interface PomodoroTask {
   id: string
   name: string
   estimatedPomodoros: number
+  completedPomodoros: number
   notes: string
   projectId: string | null
   completed: boolean
@@ -53,6 +54,7 @@ export interface WorkItemsApi {
   deleteProject(id: string): Promise<WorkItemsSnapshot>
   createTask(input: PomodoroTaskInput): Promise<WorkItemsSnapshot>
   updateTask(id: string, input: PomodoroTaskInput): Promise<WorkItemsSnapshot>
+  completePomodoro(id: string): Promise<WorkItemsSnapshot>
   toggleTask(id: string): Promise<WorkItemsSnapshot>
   deleteTask(id: string): Promise<WorkItemsSnapshot>
 }

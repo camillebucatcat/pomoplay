@@ -26,10 +26,9 @@ export class WorkItemsService {
     await mkdir(this.dataPath, { recursive: true, mode: 0o700 })
     try {
       const saved = JSON.parse(await readFile(this.filePath, 'utf8')) as unknown
-      if (!isWorkItemsSnapshot(saved)) {
-        throw new Error('Stored project and task data has an invalid format.')
-      }
-      this.data = saved
+      const restored = migrateWorkItemsSnapshot(saved)
+      this.data = restored.snapshot
+      if (restored.migrated) await this.persist(this.data)
     } catch (error) {
       if (isMissingFile(error)) return
       throw new Error('Could not load your saved projects and tasks.', { cause: error })
@@ -88,6 +87,7 @@ export class WorkItemsService {
       const task: PomodoroTask = {
         id: randomUUID(),
         ...taskInput,
+        completedPomodoros: 0,
         completed: false,
         createdAt: now,
         updatedAt: now,
@@ -108,6 +108,26 @@ export class WorkItemsService {
         tasks: current.tasks.map((task) =>
           task.id === id
             ? { ...task, ...taskInput, updatedAt: new Date().toISOString() }
+            : task,
+        ),
+      }
+    })
+  }
+
+  completePomodoro(id: string): Promise<WorkItemsSnapshot> {
+    return this.mutate((current) => {
+      if (!current.tasks.some((task) => task.id === id)) {
+        throw new Error('That task no longer exists.')
+      }
+      return {
+        ...current,
+        tasks: current.tasks.map((task) =>
+          task.id === id
+            ? {
+                ...task,
+                completedPomodoros: task.completedPomodoros + 1,
+                updatedAt: new Date().toISOString(),
+              }
             : task,
         ),
       }
@@ -253,7 +273,12 @@ function isWorkItemsSnapshot(value: unknown): value is WorkItemsSnapshot {
       !isRecord(task) ||
       typeof task.id !== 'string' ||
       typeof task.name !== 'string' ||
+      typeof task.estimatedPomodoros !== 'number' ||
       !Number.isInteger(task.estimatedPomodoros) ||
+      task.estimatedPomodoros < 1 ||
+      typeof task.completedPomodoros !== 'number' ||
+      !Number.isInteger(task.completedPomodoros) ||
+      task.completedPomodoros < 0 ||
       typeof task.notes !== 'string' ||
       (task.projectId !== null && typeof task.projectId !== 'string') ||
       typeof task.completed !== 'boolean' ||
@@ -267,6 +292,28 @@ function isWorkItemsSnapshot(value: unknown): value is WorkItemsSnapshot {
     taskIds.add(task.id)
     return true
   })
+}
+
+function migrateWorkItemsSnapshot(
+  value: unknown,
+): { snapshot: WorkItemsSnapshot; migrated: boolean } {
+  if (!isRecord(value) || !Array.isArray(value.projects) || !Array.isArray(value.tasks)) {
+    throw new Error('Stored project and task data has an invalid format.')
+  }
+
+  let migrated = false
+  const tasks = value.tasks.map((task: unknown) => {
+    if (isRecord(task) && !('completedPomodoros' in task)) {
+      migrated = true
+      return { ...task, completedPomodoros: 0 }
+    }
+    return task
+  })
+  const candidate: unknown = { projects: value.projects, tasks }
+  if (!isWorkItemsSnapshot(candidate)) {
+    throw new Error('Stored project and task data has an invalid format.')
+  }
+  return { snapshot: candidate, migrated }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
