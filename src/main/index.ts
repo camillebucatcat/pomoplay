@@ -1,9 +1,19 @@
-import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  shell,
+  type IpcMainInvokeEvent,
+} from 'electron'
 import { join } from 'node:path'
 import { SpotifyService } from './spotify-service'
+import { WorkItemsService } from './work-items-service'
+import type { PomodoroTaskInput } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
 let spotify: SpotifyService
+let workItems: WorkItemsService
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -34,22 +44,78 @@ function createWindow(): void {
 }
 
 function registerSpotifyHandlers(): void {
-  handleSpotify('spotify:get-connection', () => spotify.getConnection())
-  handleSpotify('spotify:set-client-id', (clientId) => {
+  handleAppIpc('spotify:get-connection', () => spotify.getConnection())
+  handleAppIpc('spotify:set-client-id', (clientId) => {
     if (typeof clientId !== 'string') throw new Error('Invalid Spotify client ID.')
     return spotify.setClientId(clientId)
   })
-  handleSpotify('spotify:connect', () => spotify.connect())
-  handleSpotify('spotify:cancel-connect', () => spotify.cancelConnect())
-  handleSpotify('spotify:disconnect', () => spotify.disconnect())
-  handleSpotify('spotify:get-current-track', () => spotify.getCurrentTrack())
-  handleSpotify('spotify:play', () => spotify.play())
-  handleSpotify('spotify:pause', () => spotify.pause())
-  handleSpotify('spotify:next', () => spotify.next())
-  handleSpotify('spotify:previous', () => spotify.previous())
+  handleAppIpc('spotify:connect', () => spotify.connect())
+  handleAppIpc('spotify:cancel-connect', () => spotify.cancelConnect())
+  handleAppIpc('spotify:disconnect', () => spotify.disconnect())
+  handleAppIpc('spotify:get-current-track', () => spotify.getCurrentTrack())
+  handleAppIpc('spotify:play', () => spotify.play())
+  handleAppIpc('spotify:pause', () => spotify.pause())
+  handleAppIpc('spotify:next', () => spotify.next())
+  handleAppIpc('spotify:previous', () => spotify.previous())
 }
 
-function handleSpotify(
+function registerWorkItemsHandlers(): void {
+  handleAppIpc('work-items:get-data', () => workItems.getData())
+  handleAppIpc('work-items:create-project', (name) => {
+    if (typeof name !== 'string') throw new Error('Enter a valid project name.')
+    return workItems.createProject(name)
+  })
+  handleAppIpc('work-items:update-project', (id, name) => {
+    if (typeof id !== 'string' || typeof name !== 'string') {
+      throw new Error('Enter valid project details.')
+    }
+    return workItems.updateProject(id, name)
+  })
+  handleAppIpc('work-items:delete-project', (id) => {
+    if (typeof id !== 'string') throw new Error('Choose a valid project.')
+    return workItems.deleteProject(id)
+  })
+  handleAppIpc('work-items:create-task', (input) =>
+    workItems.createTask(parseTaskInput(input)),
+  )
+  handleAppIpc('work-items:update-task', (id, input) => {
+    if (typeof id !== 'string') throw new Error('Choose a valid task.')
+    return workItems.updateTask(id, parseTaskInput(input))
+  })
+  handleAppIpc('work-items:toggle-task', (id) => {
+    if (typeof id !== 'string') throw new Error('Choose a valid task.')
+    return workItems.toggleTask(id)
+  })
+  handleAppIpc('work-items:delete-task', (id) => {
+    if (typeof id !== 'string') throw new Error('Choose a valid task.')
+    return workItems.deleteTask(id)
+  })
+}
+
+function parseTaskInput(input: unknown): PomodoroTaskInput {
+  if (
+    typeof input !== 'object' ||
+    input === null ||
+    !('name' in input) ||
+    !('estimatedPomodoros' in input) ||
+    !('notes' in input) ||
+    !('projectId' in input) ||
+    typeof input.name !== 'string' ||
+    typeof input.estimatedPomodoros !== 'number' ||
+    typeof input.notes !== 'string' ||
+    (input.projectId !== null && typeof input.projectId !== 'string')
+  ) {
+    throw new Error('Enter valid task details.')
+  }
+  return {
+    name: input.name,
+    estimatedPomodoros: input.estimatedPomodoros,
+    notes: input.notes,
+    projectId: input.projectId,
+  }
+}
+
+function handleAppIpc(
   channel: string,
   handler: (...args: unknown[]) => unknown,
 ): void {
@@ -76,7 +142,17 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.error('Could not restore the Spotify session:', error)
   }
+  workItems = new WorkItemsService(app.getPath('userData'))
+  try {
+    await workItems.initialize()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    dialog.showErrorBox('PomoPlay could not load saved work', message)
+    app.quit()
+    return
+  }
   registerSpotifyHandlers()
+  registerWorkItemsHandlers()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

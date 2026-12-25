@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { SpotifyApi } from '../shared/types'
+import type { SpotifyApi, WorkItemsApi } from '../shared/types'
 
 const spotify: SpotifyApi = {
   getConnection: () => ipcRenderer.invoke('spotify:get-connection'),
@@ -15,3 +15,18 @@ const spotify: SpotifyApi = {
 }
 
 contextBridge.exposeInMainWorld('spotify', spotify)
+
+const workItems: WorkItemsApi = {
+  getData: () => ipcRenderer.invoke('work-items:get-data'),
+  createProject: (name) => ipcRenderer.invoke('work-items:create-project', name),
+  updateProject: (id, name) =>
+    ipcRenderer.invoke('work-items:update-project', id, name),
+  deleteProject: (id) => ipcRenderer.invoke('work-items:delete-project', id),
+  createTask: (input) => ipcRenderer.invoke('work-items:create-task', input),
+  updateTask: (id, input) =>
+    ipcRenderer.invoke('work-items:update-task', id, input),
+  toggleTask: (id) => ipcRenderer.invoke('work-items:toggle-task', id),
+  deleteTask: (id) => ipcRenderer.invoke('work-items:delete-task', id),
+}
+
+contextBridge.exposeInMainWorld('workItems', workItems)

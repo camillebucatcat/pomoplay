@@ -21,6 +21,10 @@ Open PomoPlay's settings, paste in the Spotify app's **client ID**, and choose *
 
 Spotify's current playback endpoints require an active Spotify playback device, and playback control may require Premium. Start Spotify on a device if PomoPlay reports that no playback device is available.
 
+## Projects and tasks
+
+Create projects and Pomodoro tasks from the **Projects & tasks** panel. Tasks keep their estimate, notes, completion state, and optional project assignment across app restarts. Data is saved locally in PomoPlay's Electron user-data directory; deleting a project keeps its tasks and removes only their project assignment.
+
 ## Security
 
 Spotify authorization, token exchange, refresh, and API requests stay in Electron's main process. The renderer receives only a narrow, typed IPC API exposed from a sandboxed preload. Access and refresh tokens are encrypted with Electron `safeStorage` and are not saved when the OS keychain-backed encryption provider is unavailable. The renderer uses context isolation and has Node integration disabled.

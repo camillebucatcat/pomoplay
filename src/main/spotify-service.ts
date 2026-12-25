@@ -442,12 +442,12 @@ export class SpotifyService {
   }
 }
 
-function parseResponse<T>(response: Response): Promise<T> {
-  if (response.status === 204 || response.headers.get('content-length') === '0') {
-    return Promise.resolve(undefined as T)
-  }
-  return parseJsonResponse<T>(
-    response,
+async function parseResponse<T>(response: Response): Promise<T> {
+  if (response.status === 204) return undefined as T
+  const body = await response.text()
+  if (!body.trim()) return undefined as T
+  return parseJsonBody<T>(
+    body,
     `Spotify returned an invalid response (${response.status}).`,
   )
 }
@@ -456,7 +456,10 @@ async function parseJsonResponse<T>(
   response: Response,
   errorMessage: string,
 ): Promise<T> {
-  const body = await response.text()
+  return parseJsonBody<T>(await response.text(), errorMessage)
+}
+
+function parseJsonBody<T>(body: string, errorMessage: string): T {
   try {
     return JSON.parse(body) as T
   } catch {

@@ -1,24 +1,34 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlarmClock,
   Check,
+  CheckCircle2,
   ChevronRight,
   CircleHelp,
+  FolderPlus,
   Headphones,
+  ListTodo,
   Pause,
   Play,
+  Plus,
+  Pencil,
   RotateCcw,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react'
 import type {
+  PomodoroProject,
+  PomodoroTask,
+  PomodoroTaskInput,
   SpotifyConnection,
   SpotifyProfile,
   SpotifyTrack,
+  WorkItemsSnapshot,
 } from '../../shared/types'
 
 type SessionMode = 'focus' | 'short' | 'long'
@@ -350,6 +360,8 @@ function App(): React.JSX.Element {
             <p><strong>A small tip</strong> — Focus for 25 minutes, then give yourself a proper little break.</p>
           </div>
         </aside>
+
+        <WorkItemsPanel onError={setError} />
       </section>
 
       <footer className="page-footer mx-auto w-full max-w-5xl">
@@ -400,6 +412,359 @@ function App(): React.JSX.Element {
         </div>
       )}
     </main>
+  )
+}
+
+type WorkItemEditor =
+  | { kind: 'project'; id: string | null }
+  | { kind: 'task'; id: string | null }
+  | null
+
+function WorkItemsPanel({
+  onError,
+}: {
+  onError: (message: string) => void
+}): React.JSX.Element {
+  const [data, setData] = useState<WorkItemsSnapshot>({ projects: [], tasks: [] })
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [filterProjectId, setFilterProjectId] = useState<string | null>(null)
+  const [editor, setEditor] = useState<WorkItemEditor>(null)
+  const [projectName, setProjectName] = useState('')
+  const [taskForm, setTaskForm] = useState<PomodoroTaskInput>({
+    name: '',
+    estimatedPomodoros: 1,
+    notes: '',
+    projectId: null,
+  })
+
+  useEffect(() => {
+    let active = true
+    void window.workItems.getData()
+      .then((items) => {
+        if (active) setData(items)
+      })
+      .catch((cause: Error) => {
+        if (active) onError(cause.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [onError])
+
+  const filteredTasks = useMemo(
+    () =>
+      data.tasks.filter(
+        (task) => filterProjectId === null || task.projectId === filterProjectId,
+      ),
+    [data.tasks, filterProjectId],
+  )
+
+  const openProjectEditor = (project?: PomodoroProject) => {
+    setProjectName(project?.name ?? '')
+    setEditor({ kind: 'project', id: project?.id ?? null })
+  }
+
+  const openTaskEditor = (task?: PomodoroTask) => {
+    setTaskForm(
+      task
+        ? {
+            name: task.name,
+            estimatedPomodoros: task.estimatedPomodoros,
+            notes: task.notes,
+            projectId: task.projectId,
+          }
+        : { name: '', estimatedPomodoros: 1, notes: '', projectId: null },
+    )
+    setEditor({ kind: 'task', id: task?.id ?? null })
+  }
+
+  const saveEditor = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editor) return
+    setSaving(true)
+    onError('')
+    try {
+      const updated =
+        editor.kind === 'project'
+          ? editor.id
+            ? await window.workItems.updateProject(editor.id, projectName)
+            : await window.workItems.createProject(projectName)
+          : editor.id
+            ? await window.workItems.updateTask(editor.id, taskForm)
+            : await window.workItems.createTask(taskForm)
+      setData(updated)
+      setEditor(null)
+    } catch (cause) {
+      onError((cause as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleTask = async (id: string) => {
+    try {
+      setData(await window.workItems.toggleTask(id))
+    } catch (cause) {
+      onError((cause as Error).message)
+    }
+  }
+
+  const deleteTask = async (id: string) => {
+    try {
+      setData(await window.workItems.deleteTask(id))
+    } catch (cause) {
+      onError((cause as Error).message)
+    }
+  }
+
+  const deleteProject = async (project: PomodoroProject) => {
+    if (
+      !window.confirm(
+        `Delete "${project.name}"? Its tasks will be kept without a project.`,
+      )
+    ) {
+      return
+    }
+    try {
+      setData(await window.workItems.deleteProject(project.id))
+      setFilterProjectId((current) =>
+        current === project.id ? null : current,
+      )
+    } catch (cause) {
+      onError((cause as Error).message)
+    }
+  }
+
+  return (
+    <section className="work-panel panel lg:col-span-2" aria-labelledby="work-title">
+      <div className="work-panel-header">
+        <div>
+          <div className="eyebrow"><span className="status-dot" /> YOUR WORKSPACE</div>
+          <h2 id="work-title">Projects &amp; tasks</h2>
+          <p>Keep your next small steps close by.</p>
+        </div>
+        <div className="work-panel-actions">
+          <button className="secondary-action-button" onClick={() => openProjectEditor()}>
+            <FolderPlus size={15} /> <span>New project</span>
+          </button>
+          <button className="primary-action-button" onClick={() => openTaskEditor()}>
+            <Plus size={16} /> <span>Add task</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="project-filters" aria-label="Filter tasks by project">
+        <button
+          className={`project-filter ${filterProjectId === null ? 'active' : ''}`}
+          onClick={() => setFilterProjectId(null)}
+        >
+          All tasks <span>{data.tasks.length}</span>
+        </button>
+        {data.projects.map((project) => {
+          const taskCount = data.tasks.filter((task) => task.projectId === project.id).length
+          return (
+            <div className="project-filter-group" key={project.id}>
+              <button
+                className={`project-filter ${filterProjectId === project.id ? 'active' : ''}`}
+                onClick={() => setFilterProjectId(project.id)}
+              >
+                <span className="project-filter-dot" />
+                {project.name} <span>{taskCount}</span>
+              </button>
+              <button
+                className="project-action-icon"
+                aria-label={`Edit ${project.name}`}
+                title={`Edit ${project.name}`}
+                onClick={() => openProjectEditor(project)}
+              >
+                <Pencil size={12} />
+              </button>
+              <button
+                className="project-action-icon"
+                aria-label={`Delete ${project.name}`}
+                title={`Delete ${project.name}`}
+                onClick={() => void deleteProject(project)}
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="task-list" aria-live="polite">
+        {loading ? (
+          <div className="task-empty"><span className="spinner" /> Loading your tasks…</div>
+        ) : filteredTasks.length === 0 ? (
+          <div className="task-empty">
+            <span className="task-empty-icon"><ListTodo size={19} /></span>
+            <div>
+              <strong>{data.tasks.length === 0 ? 'A fresh page.' : 'No tasks in this project yet.'}</strong>
+              <p>{data.tasks.length === 0 ? 'Add a task to give your next focus session a direction.' : 'Add a task or choose another project.'}</p>
+            </div>
+          </div>
+        ) : (
+          filteredTasks.map((task) => {
+            const project = data.projects.find((item) => item.id === task.projectId)
+            return (
+              <article className={`task-row ${task.completed ? 'completed' : ''}`} key={task.id}>
+                <button
+                  className={`task-complete-button ${task.completed ? 'checked' : ''}`}
+                  aria-label={task.completed ? `Mark ${task.name} incomplete` : `Complete ${task.name}`}
+                  aria-pressed={task.completed}
+                  onClick={() => void toggleTask(task.id)}
+                >
+                  {task.completed && <Check size={13} />}
+                </button>
+                <div className="task-main">
+                  <div className="task-title-line">
+                    <h3>{task.name}</h3>
+                    {project && <span className="task-project-tag">{project.name}</span>}
+                    {!project && task.projectId && <span className="task-project-tag orphaned">Unassigned</span>}
+                  </div>
+                  {task.notes && <p className="task-notes">{task.notes}</p>}
+                  <div className="task-meta">
+                    <span><CheckCircle2 size={13} /> {task.estimatedPomodoros} {task.estimatedPomodoros === 1 ? 'Pomodoro' : 'Pomodoros'}</span>
+                  </div>
+                </div>
+                <div className="task-row-actions">
+                  <button
+                    className="project-action-icon"
+                    aria-label={`Edit ${task.name}`}
+                    title={`Edit ${task.name}`}
+                    onClick={() => openTaskEditor(task)}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    className="project-action-icon delete-task-button"
+                    aria-label={`Delete ${task.name}`}
+                    title={`Delete ${task.name}`}
+                    onClick={() => void deleteTask(task.id)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </article>
+            )
+          })
+        )}
+      </div>
+
+      {editor && (
+        <div className="modal-backdrop" onClick={() => !saving && setEditor(null)}>
+          <form
+            className="settings-modal work-editor-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="work-editor-title"
+            onSubmit={(event) => void saveEditor(event)}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close icon-button"
+              aria-label="Close form"
+              disabled={saving}
+              onClick={() => setEditor(null)}
+            >
+              <X size={17} />
+            </button>
+            <span className="settings-icon">
+              {editor.kind === 'project' ? <FolderPlus size={18} /> : <ListTodo size={18} />}
+            </span>
+            <h2 id="work-editor-title">
+              {editor.kind === 'project'
+                ? editor.id ? 'Edit project' : 'Create a project'
+                : editor.id ? 'Edit task' : 'Add a task'}
+            </h2>
+            {editor.kind === 'project' ? (
+              <>
+                <label htmlFor="project-name">Project name</label>
+                <input
+                  id="project-name"
+                  value={projectName}
+                  onChange={(event) => setProjectName(event.target.value)}
+                  maxLength={100}
+                  autoFocus
+                  required
+                />
+              </>
+            ) : (
+              <div className="task-form-fields">
+                <label htmlFor="task-name">Task name</label>
+                <input
+                  id="task-name"
+                  value={taskForm.name}
+                  onChange={(event) =>
+                    setTaskForm((current) => ({ ...current, name: event.target.value }))
+                  }
+                  maxLength={200}
+                  autoFocus
+                  required
+                />
+                <div className="task-form-row">
+                  <div>
+                    <label htmlFor="task-pomodoros">Estimated Pomodoros</label>
+                    <input
+                      id="task-pomodoros"
+                      type="number"
+                      min={1}
+                      max={99}
+                      step={1}
+                      value={taskForm.estimatedPomodoros}
+                      onChange={(event) =>
+                        setTaskForm((current) => ({
+                          ...current,
+                          estimatedPomodoros: Number(event.target.value),
+                        }))
+                      }
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="task-project">Project</label>
+                    <select
+                      id="task-project"
+                      value={taskForm.projectId ?? ''}
+                      onChange={(event) =>
+                        setTaskForm((current) => ({
+                          ...current,
+                          projectId: event.target.value || null,
+                        }))
+                      }
+                    >
+                      <option value="">No project</option>
+                      {data.projects.map((project) => (
+                        <option key={project.id} value={project.id}>{project.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <label htmlFor="task-notes">Notes</label>
+                <textarea
+                  id="task-notes"
+                  value={taskForm.notes}
+                  onChange={(event) =>
+                    setTaskForm((current) => ({ ...current, notes: event.target.value }))
+                  }
+                  maxLength={5000}
+                  rows={4}
+                  placeholder="Add a few helpful details…"
+                />
+              </div>
+            )}
+            <button className="save-settings-button" type="submit" disabled={saving}>
+              {saving ? 'Saving…' : editor.kind === 'project' ? 'Save project' : 'Save task'}
+            </button>
+          </form>
+        </div>
+      )}
+    </section>
   )
 }
 
