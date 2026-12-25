@@ -1,0 +1,33 @@
+# PomoPlay
+
+A calm desktop Pomodoro timer with optional Spotify playback controls. The app is built with Electron, React, TypeScript, Vite, and Tailwind CSS.
+
+## Run locally
+
+Use Node.js 22.12 or newer. With nvm, run `nvm use` from the project root to select the version in `.nvmrc`.
+
+```sh
+npm install
+npm run dev
+```
+
+Create a Spotify app at the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). In its settings, add this redirect URI:
+
+```text
+http://127.0.0.1:8888/callback
+```
+
+Open PomoPlay's settings, paste in the Spotify app's **client ID**, and choose **Connect Spotify**. The client ID is public OAuth configuration, not a client secret; PomoPlay uses Authorization Code with PKCE and does not use or request a client secret. The loopback callback binds to an available local port; Spotify allows a dynamic port for loopback redirect URIs.
+
+Spotify's current playback endpoints require an active Spotify playback device, and playback control may require Premium. Start Spotify on a device if PomoPlay reports that no playback device is available.
+
+## Security
+
+Spotify authorization, token exchange, refresh, and API requests stay in Electron's main process. The renderer receives only a narrow, typed IPC API exposed from a sandboxed preload. Access and refresh tokens are encrypted with Electron `safeStorage` and are not saved when the OS keychain-backed encryption provider is unavailable. The renderer uses context isolation and has Node integration disabled.
+
+## Build
+
+```sh
+npm run build
+npm run package
+```
