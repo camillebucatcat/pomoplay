@@ -62,6 +62,18 @@ const ALARM_SOUND_OPTIONS: { value: AlarmSound; label: string }[] = [
   { value: 'soft-notification', label: 'Soft Notification' },
 ]
 
+type WelcomeArtworkKind =
+  | 'sprout'
+  | 'pathway'
+  | 'sunrise'
+  | 'moon'
+  | 'leaf'
+  | 'seed'
+  | 'waves'
+  | 'sun'
+  | 'flower'
+  | 'book'
+
 interface WelcomeMessage {
   id: string
   kicker: string
@@ -69,6 +81,7 @@ interface WelcomeMessage {
   secondLine: string
   emphasis: string
   body: string
+  artwork: WelcomeArtworkKind
 }
 
 const DEFAULT_WELCOME_MESSAGE: WelcomeMessage = {
@@ -78,6 +91,7 @@ const DEFAULT_WELCOME_MESSAGE: WelcomeMessage = {
   secondLine: 'for',
   emphasis: 'one thing.',
   body: 'Good things grow when you give them your full attention.',
+  artwork: 'sprout',
 }
 
 const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
@@ -89,6 +103,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'at a',
     emphasis: 'time.',
     body: 'Small, steady progress is still progress.',
+    artwork: 'pathway',
   },
   {
     id: 'begin-again',
@@ -97,6 +112,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'begin',
     emphasis: 'again.',
     body: 'Every moment is a fresh place to start.',
+    artwork: 'sunrise',
   },
   {
     id: 'rest-is-work',
@@ -105,6 +121,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'part of',
     emphasis: 'the work.',
     body: 'A pause can be the kindest way forward.',
+    artwork: 'moon',
   },
   {
     id: 'your-own-pace',
@@ -113,6 +130,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'at your',
     emphasis: 'own pace.',
     body: 'You do not need to rush to make meaningful progress.',
+    artwork: 'leaf',
   },
   {
     id: 'small-step',
@@ -121,6 +139,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'small step',
     emphasis: 'is enough.',
     body: 'You can move forward one gentle step at a time.',
+    artwork: 'seed',
   },
   {
     id: 'slow-down',
@@ -129,6 +148,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'mind some',
     emphasis: 'space.',
     body: 'Clarity often arrives when you slow down.',
+    artwork: 'waves',
   },
   {
     id: 'this-moment',
@@ -137,6 +157,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'and',
     emphasis: 'begin.',
     body: 'There is no perfect time to start—only this one.',
+    artwork: 'sun',
   },
   {
     id: 'practice',
@@ -145,6 +166,7 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'is a',
     emphasis: 'practice.',
     body: 'Return to what matters, one moment at a time.',
+    artwork: 'flower',
   },
   {
     id: 'meaningful',
@@ -153,8 +175,127 @@ const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
     secondLine: 'lead the',
     emphasis: 'way.',
     body: 'Meaningful work can begin with a softer pace.',
+    artwork: 'book',
   },
 ]
+
+const WELCOME_ARTWORKS: Record<WelcomeArtworkKind, React.JSX.Element> = {
+  sprout: (
+    <g>
+      <path d="M69 145V76" fill="none" stroke="#879779" strokeLinecap="round" strokeWidth="3" />
+      <path d="M69 108C44 103 37 84 42 67C60 68 71 83 69 108Z" fill="#9fac8b" />
+      <path d="M70 86C70 62 88 49 106 51C105 71 93 85 70 86Z" fill="#bac4aa" />
+      <path d="M51 138H88L83 170H57Z" fill="#d3bda1" />
+      <path d="M50 139H89" fill="none" stroke="#c5aa8c" strokeLinecap="round" strokeWidth="4" />
+    </g>
+  ),
+  pathway: (
+    <g>
+      <path d="M10 153C35 133 52 145 70 126C91 103 99 118 131 89" fill="none" stroke="#a4b092" strokeLinecap="round" strokeWidth="5" />
+      <path d="M11 166C37 148 54 159 74 141C97 121 111 135 137 110V185H11Z" fill="#d9e2d0" />
+      <ellipse cx="36" cy="145" rx="8" ry="4" fill="#c5b697" />
+      <ellipse cx="66" cy="130" rx="7" ry="4" fill="#c5b697" />
+      <ellipse cx="93" cy="112" rx="6" ry="3.5" fill="#c5b697" />
+      <circle cx="111" cy="71" r="18" fill="#eadfbd" />
+    </g>
+  ),
+  sunrise: (
+    <g>
+      <circle cx="78" cy="92" r="31" fill="#e6c995" />
+      <path d="M31 113C46 101 58 105 73 113C88 121 102 120 119 107" fill="none" stroke="#c4a982" strokeLinecap="round" strokeWidth="3" />
+      <path d="M14 134C36 119 53 124 74 134C96 145 113 137 132 126V185H14Z" fill="#c7d0b8" />
+      <path d="M20 154C44 143 63 148 83 157C103 166 118 160 133 153" fill="none" stroke="#a6b293" strokeLinecap="round" strokeWidth="3" />
+      <circle cx="108" cy="54" r="3" fill="#b5a77f" />
+      <circle cx="39" cy="75" r="2.5" fill="#b5a77f" />
+    </g>
+  ),
+  moon: (
+    <g>
+      <path d="M91 43C65 45 51 69 58 92C65 115 92 123 111 108C92 111 76 99 74 81C72 65 79 51 91 43Z" fill="#c4b891" />
+      <path d="M27 144C44 135 55 140 69 145C86 151 101 147 117 139V185H27Z" fill="#d9e3d2" />
+      <path d="M37 156C57 151 69 159 84 163C98 166 108 163 119 158" fill="none" stroke="#acb99d" strokeLinecap="round" strokeWidth="3" />
+      <path d="M109 63L112 70L119 73L112 76L109 83L106 76L99 73L106 70Z" fill="#b8a982" />
+      <circle cx="43" cy="91" r="3" fill="#c8b98f" />
+      <circle cx="112" cy="112" r="2.5" fill="#c8b98f" />
+    </g>
+  ),
+  leaf: (
+    <g>
+      <path d="M34 145C46 107 67 75 106 56" fill="none" stroke="#8c9b79" strokeLinecap="round" strokeWidth="3" />
+      <path d="M41 130C17 109 21 86 37 72C57 88 60 110 41 130Z" fill="#b9c5a8" />
+      <path d="M57 104C51 75 69 57 92 56C98 79 84 99 57 104Z" fill="#93a682" />
+      <path d="M70 86C76 61 97 51 117 59C114 79 98 91 70 86Z" fill="#c8d0b7" />
+      <path d="M48 122C58 102 75 84 100 68" fill="none" stroke="#718566" strokeLinecap="round" strokeWidth="1.5" />
+      <path d="M39 127L36 94M57 99L76 68M73 84L104 64" fill="none" stroke="#879779" strokeWidth="1.4" />
+    </g>
+  ),
+  seed: (
+    <g>
+      <path d="M27 144C47 137 64 141 79 147C96 154 111 147 127 140" fill="none" stroke="#a1ad8f" strokeLinecap="round" strokeWidth="4" />
+      <path d="M73 145V105" fill="none" stroke="#879779" strokeLinecap="round" strokeWidth="3" />
+      <path d="M72 119C51 118 45 104 48 91C63 91 73 101 72 119Z" fill="#a8b596" />
+      <path d="M73 107C73 90 85 79 100 81C100 96 90 106 73 107Z" fill="#c0c9b2" />
+      <ellipse cx="77" cy="161" rx="12" ry="8" fill="#d4c19f" />
+      <path d="M78 157C81 161 82 165 79 168" fill="none" stroke="#b89d7d" strokeLinecap="round" strokeWidth="1.5" />
+      <circle cx="38" cy="121" r="3" fill="#c9b892" />
+      <circle cx="112" cy="122" r="4" fill="#c9b892" />
+    </g>
+  ),
+  waves: (
+    <g>
+      <circle cx="96" cy="67" r="20" fill="#e8d5aa" />
+      <path d="M14 117C31 104 48 104 64 117C80 130 97 130 114 117C123 110 131 109 138 113" fill="none" stroke="#98b8b7" strokeLinecap="round" strokeWidth="5" />
+      <path d="M9 139C27 126 44 126 61 139C78 152 96 152 113 139C123 131 132 131 140 135" fill="none" stroke="#b4ccca" strokeLinecap="round" strokeWidth="5" />
+      <path d="M15 161C32 149 48 149 64 161C81 174 98 174 115 161C124 154 132 154 139 157" fill="none" stroke="#d1dfd8" strokeLinecap="round" strokeWidth="5" />
+      <path d="M32 75C45 66 55 60 67 54" fill="none" stroke="#8d9d7c" strokeLinecap="round" strokeWidth="2" />
+      <path d="M46 68C35 54 38 42 49 34C60 44 60 58 46 68Z" fill="#b8c5a8" />
+    </g>
+  ),
+  sun: (
+    <g>
+      <circle cx="83" cy="90" r="29" fill="#e7ca91" />
+      <g fill="none" stroke="#c4ac7c" strokeLinecap="round" strokeWidth="3">
+        <path d="M83 43V33M83 147V137M36 90H26M140 90H130M50 57L43 50M123 130L116 123M116 57L123 50M43 130L50 123" />
+      </g>
+      <path d="M12 158C34 137 55 139 75 151C97 164 118 158 139 140V185H12Z" fill="#c9d3bd" />
+      <path d="M37 165C52 155 62 156 75 163" fill="none" stroke="#a7b596" strokeLinecap="round" strokeWidth="3" />
+    </g>
+  ),
+  flower: (
+    <g>
+      <path d="M74 110V164M74 140C61 127 50 129 45 140C57 148 66 148 74 140ZM74 151C87 137 98 139 103 150C91 158 82 159 74 151Z" fill="none" stroke="#879779" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
+      <g fill="#c7b790">
+        <ellipse cx="74" cy="70" rx="11" ry="20" />
+        <ellipse cx="74" cy="70" rx="11" ry="20" transform="rotate(60 74 70)" />
+        <ellipse cx="74" cy="70" rx="11" ry="20" transform="rotate(120 74 70)" />
+      </g>
+      <circle cx="74" cy="70" r="10" fill="#e1c982" />
+      <path d="M55 164H93L87 181H61Z" fill="#d7c4a7" />
+    </g>
+  ),
+  book: (
+    <g>
+      <path d="M71 94C56 81 37 79 20 84V146C39 141 56 144 71 157C86 144 103 141 122 146V84C105 79 86 81 71 94Z" fill="#eee6d4" stroke="#b6aa8e" strokeLinejoin="round" strokeWidth="3" />
+      <path d="M71 95V156M30 98C43 95 54 98 63 104M30 113C43 110 54 113 63 119M81 104C90 98 101 95 113 98M81 119C91 113 102 110 113 113" fill="none" stroke="#c4b99e" strokeLinecap="round" strokeWidth="2" />
+      <path d="M71 94C72 77 82 61 98 53" fill="none" stroke="#899779" strokeLinecap="round" strokeWidth="2.5" />
+      <path d="M79 77C74 64 80 54 91 50C98 61 94 73 79 77ZM88 64C91 51 102 46 113 50C112 62 102 69 88 64Z" fill="#aab797" />
+      <circle cx="101" cy="35" r="3" fill="#c8b991" />
+    </g>
+  ),
+}
+
+function WelcomeIllustration({ kind }: { kind: WelcomeArtworkKind }): React.JSX.Element {
+  return (
+    <svg
+      className={`welcome-artwork welcome-artwork-${kind}`}
+      viewBox="0 0 140 185"
+      preserveAspectRatio="xMidYMid meet"
+      aria-hidden="true"
+    >
+      {WELCOME_ARTWORKS[kind] ?? WELCOME_ARTWORKS.sprout}
+    </svg>
+  )
+}
 
 const MODE_LABELS: Record<SessionMode, string> = {
   focus: 'Focus',
@@ -211,11 +352,7 @@ const WelcomeCard = memo(function WelcomeCard(): React.JSX.Element {
         </h1>
         <p>{message.body}</p>
       </div>
-      <div className="plant-art" aria-hidden="true">
-        <div className="plant-leaf leaf-a" /><div className="plant-leaf leaf-b" />
-        <div className="plant-leaf leaf-c" /><div className="plant-leaf leaf-d" />
-        <div className="plant-stem" /><div className="plant-pot" />
-      </div>
+      <WelcomeIllustration key={message.id} kind={message.artwork} />
       <span className="decor-sparkle sparkle-a">✳</span>
       <span className="decor-sparkle sparkle-b">·</span>
     </section>

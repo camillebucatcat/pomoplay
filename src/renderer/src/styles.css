@@ -117,15 +117,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .welcome-card h1 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400; color: #7e896d; }
 .welcome-card h1, .welcome-card p { overflow-wrap: anywhere; }
 .welcome-card p { margin: 0; max-width: 220px; color: #96978c; font-size: 10px; line-height: 1.6; }
-.plant-art { position: absolute; width: 129px; height: 170px; right: 15px; bottom: 0; }
-.plant-pot { position: absolute; bottom: -4px; left: 38px; width: 61px; height: 54px; background: #d3bda1; clip-path: polygon(8% 0, 92% 0, 80% 100%, 20% 100%); }
-.plant-pot::before { content: ""; position: absolute; top: 8px; height: 3px; width: 100%; background: rgba(255,255,255,.28); }
-.plant-stem { position: absolute; bottom: 42px; left: 66px; height: 96px; width: 2px; background: #8d9b79; transform: rotate(4deg); transform-origin: bottom; }
-.plant-leaf { position: absolute; z-index: 1; height: 39px; width: 22px; background: #9fac8b; border-radius: 100% 0 100% 0; }
-.leaf-a { bottom: 89px; left: 44px; transform: rotate(-32deg); }
-.leaf-b { bottom: 110px; left: 69px; height: 43px; transform: rotate(3deg) scaleX(-1); background: #b5bea3; }
-.leaf-c { bottom: 63px; left: 78px; height: 35px; transform: rotate(52deg) scaleX(-1); background: #899779; }
-.leaf-d { bottom: 67px; left: 30px; height: 31px; transform: rotate(-54deg); background: #bac3ab; }
+.welcome-artwork { position: absolute; right: 15px; bottom: 0; width: min(130px, 38%); max-height: 170px; height: auto; overflow: visible; pointer-events: none; animation: welcome-message-enter .55s ease both; }
 .decor-sparkle { position: absolute; color: #c8b991; font-size: 17px; }
 .sparkle-a { right: 21px; top: 23px; }
 .sparkle-b { right: 138px; top: 62px; font-size: 26px; }
@@ -306,6 +298,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
   .timer-face { margin-top: 27px; width: min(250px, 68vw); }
   .side-column { gap: 12px; }
   .welcome-card { min-height: 196px; }
+  .welcome-artwork { width: min(112px, 38%); }
   .music-card { min-height: 210px; padding: 19px; }
   .work-panel { padding: 20px 17px 6px; }
   .work-panel-header { align-items: flex-start; }
@@ -463,5 +456,5 @@ button:disabled { cursor: not-allowed; opacity: .65; }
   .app-shell::before, .app-shell::after, .app-shell .panel, .ring-progress {
     transition-duration: .01ms;
   }
-  .welcome-message { animation: none; }
+  .welcome-message, .welcome-artwork { animation: none; }
 }
