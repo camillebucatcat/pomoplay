@@ -429,7 +429,7 @@ function App(): React.JSX.Element {
         )
 
   return (
-    <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7">
+    <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7" data-mode={mode}>
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
         <a className="brand" href="#" aria-label="PomoPlay home">
           <span className="brand-mark"><AlarmClock size={18} strokeWidth={2.2} /></span>
