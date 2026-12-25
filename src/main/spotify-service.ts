@@ -163,11 +163,11 @@ export class SpotifyService {
       })
       if (!response.ok) throw await spotifyError(response)
 
-      const tokenData = (await response.json()) as {
+      const tokenData = await parseJsonResponse<{
         access_token: string
         refresh_token?: string
         expires_in: number
-      }
+      }>(response, 'Spotify returned an invalid sign-in response. Please try again.')
       if (!tokenData.refresh_token) {
         throw new Error('Spotify did not return a refresh token. Please try again.')
       }
@@ -235,7 +235,7 @@ export class SpotifyService {
 
   private async playerCommand(method: 'PUT' | 'POST', path: string): Promise<void> {
     try {
-      await this.request(path, { method })
+      await this.request(path, { method }, 'none')
     } catch (error) {
       if (error instanceof SpotifyHttpError && error.status === 403) {
         if (error.message.toLowerCase().includes('premium')) {
@@ -257,6 +257,7 @@ export class SpotifyService {
   private async request<T = void>(
     path: string,
     init: RequestInit = {},
+    responseMode: 'json' | 'none' = 'json',
   ): Promise<T> {
     const token = await this.getValidToken()
     const response = await fetch(`${API_ENDPOINT}${path}`, {
@@ -271,10 +272,10 @@ export class SpotifyService {
         headers: { Authorization: `Bearer ${retryToken}`, ...init.headers },
       })
       if (!retry.ok) throw await spotifyError(retry)
-      return parseResponse<T>(retry)
+      return responseMode === 'json' ? parseResponse<T>(retry) : (undefined as T)
     }
     if (!response.ok) throw await spotifyError(response)
-    return parseResponse<T>(response)
+    return responseMode === 'json' ? parseResponse<T>(response) : (undefined as T)
   }
 
   private async getValidToken(): Promise<string> {
@@ -310,11 +311,14 @@ export class SpotifyService {
       if (response.status === 400 || response.status === 401) await this.clearSession()
       throw await spotifyError(response)
     }
-    const data = (await response.json()) as {
+    const data = await parseJsonResponse<{
       access_token: string
       refresh_token?: string
       expires_in: number
-    }
+    }>(
+      response,
+      'Spotify returned an invalid token refresh response. Reconnect your Spotify account.',
+    )
     this.tokens = {
       accessToken: data.access_token,
       refreshToken: data.refresh_token ?? this.tokens.refreshToken,
@@ -329,8 +333,10 @@ export class SpotifyService {
       this.tokens = null
       throw new Error('Secure token storage is unavailable on this device.')
     }
-    const backend = safeStorage.getSelectedStorageBackend()
-    if (backend === 'basic_text') {
+    if (
+      process.platform === 'linux' &&
+      safeStorage.getSelectedStorageBackend() === 'basic_text'
+    ) {
       this.tokens = null
       throw new Error('The system keychain is unavailable; Spotify tokens were not saved.')
     }
@@ -440,7 +446,22 @@ function parseResponse<T>(response: Response): Promise<T> {
   if (response.status === 204 || response.headers.get('content-length') === '0') {
     return Promise.resolve(undefined as T)
   }
-  return response.json() as Promise<T>
+  return parseJsonResponse<T>(
+    response,
+    `Spotify returned an invalid response (${response.status}).`,
+  )
+}
+
+async function parseJsonResponse<T>(
+  response: Response,
+  errorMessage: string,
+): Promise<T> {
+  const body = await response.text()
+  try {
+    return JSON.parse(body) as T
+  } catch {
+    throw new Error(errorMessage)
+  }
 }
 
 class SpotifyHttpError extends Error {
