@@ -39,6 +39,8 @@ const SESSION_MINUTES: Record<SessionMode, number> = {
   long: 15,
 }
 
+const FOCUS_SESSIONS_PER_CYCLE = 4
+
 const MODE_LABELS: Record<SessionMode, string> = {
   focus: 'Focus',
   short: 'Short break',
@@ -138,15 +140,23 @@ function App(): React.JSX.Element {
     setIsRunning(false)
     if (mode === 'focus' && !completionHandled.current) {
       completionHandled.current = true
-      setCompletedSessions((count) => count + 1)
+      const nextCompletedSessions = completedSessions + 1
+      setCompletedSessions(nextCompletedSessions)
       if (activeTaskId) {
         void window.workItems.completePomodoro(activeTaskId)
           .then(setWorkItemsData)
           .catch((cause: Error) => setError(cause.message))
       }
+      const nextMode: SessionMode =
+        nextCompletedSessions % FOCUS_SESSIONS_PER_CYCLE === 0 ? 'long' : 'short'
+      setMode(nextMode)
+      setSecondsLeft(SESSION_MINUTES[nextMode] * 60)
+    } else if (mode !== 'focus') {
+      setMode('focus')
+      setSecondsLeft(SESSION_MINUTES.focus * 60)
     }
     setActiveTaskId(null)
-  }, [activeTaskId, isRunning, mode, secondsLeft])
+  }, [activeTaskId, completedSessions, isRunning, mode, secondsLeft])
 
   const totalSeconds = SESSION_MINUTES[mode] * 60
   const progress = 1 - secondsLeft / totalSeconds
@@ -232,6 +242,12 @@ function App(): React.JSX.Element {
   const selectedTask = workItemsData.tasks.find((task) => task.id === selectedTaskId)
   const taskSelectionLocked =
     isRunning || (mode === 'focus' && secondsLeft > 0 && secondsLeft < totalSeconds)
+  const completedSessionsInCycle =
+    mode === 'long' &&
+    completedSessions > 0 &&
+    completedSessions % FOCUS_SESSIONS_PER_CYCLE === 0
+      ? FOCUS_SESSIONS_PER_CYCLE
+      : completedSessions % FOCUS_SESSIONS_PER_CYCLE
 
   return (
     <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7">
@@ -341,7 +357,13 @@ function App(): React.JSX.Element {
               }}
             >
               {isRunning ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-              <span>{isRunning ? 'Pause' : secondsLeft === 0 ? 'Start again' : 'Start focus'}</span>
+              <span>
+                {isRunning
+                  ? 'Pause'
+                  : secondsLeft === 0
+                    ? 'Start again'
+                    : `Start ${MODE_LABELS[mode].toLowerCase()}`}
+              </span>
             </button>
             <button
               className="round-control secondary-control"
@@ -355,8 +377,8 @@ function App(): React.JSX.Element {
           <div className="session-footer">
             <span className="session-message"><span className="tiny-sun">✳</span> Small steps count.</span>
             <div className="session-count" aria-label={`${completedSessions} sessions completed`}>
-              {Array.from({ length: 4 }, (_, index) => (
-                <span key={index} className={`session-seed ${index < completedSessions % 5 ? 'done' : ''}`} />
+              {Array.from({ length: FOCUS_SESSIONS_PER_CYCLE }, (_, index) => (
+                <span key={index} className={`session-seed ${index < completedSessionsInCycle ? 'done' : ''}`} />
               ))}
               <span className="session-count-label">{completedSessions} today</span>
             </div>
