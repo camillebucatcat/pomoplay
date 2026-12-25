@@ -689,160 +689,172 @@ function WorkItemsPanel({
         </div>
       </div>
 
-      <div className="task-view-tabs" role="tablist" aria-label="Task status">
-        <button
-          role="tab"
-          aria-selected={taskView === 'active'}
-          className={`task-view-tab ${taskView === 'active' ? 'active' : ''}`}
-          onClick={() => setTaskView('active')}
-        >
-          <ListTodo size={14} /> To do <span>{activeTaskCount}</span>
-        </button>
-        <button
-          role="tab"
-          aria-selected={taskView === 'done'}
-          className={`task-view-tab ${taskView === 'done' ? 'active' : ''}`}
-          onClick={() => setTaskView('done')}
-        >
-          <CheckCircle2 size={14} /> Done <span>{doneTaskCount}</span>
-        </button>
-      </div>
-
-      <div className="project-filters" aria-label="Filter tasks by project">
-        <button
-          className={`project-filter ${filterProjectId === null ? 'active' : ''}`}
-          onClick={() => setFilterProjectId(null)}
-        >
-          All projects <span>{filteredTasks.length}</span>
-        </button>
-        {data.projects.map((project) => {
-          const taskCount = filteredTasks.filter((task) => task.projectId === project.id).length
-          return (
-            <div className="project-filter-group" key={project.id}>
-              <button
-                className={`project-filter ${filterProjectId === project.id ? 'active' : ''}`}
-                onClick={() => setFilterProjectId(project.id)}
-              >
-                <span className="project-filter-dot" />
-                {project.name} <span>{taskCount}</span>
-              </button>
-              <button
-                className="project-action-icon"
-                aria-label={`Edit ${project.name}`}
-                title={`Edit ${project.name}`}
-                onClick={() => openProjectEditor(project)}
-              >
-                <Pencil size={12} />
-              </button>
-              <button
-                className="project-action-icon"
-                aria-label={`Delete ${project.name}`}
-                title={`Delete ${project.name}`}
-                onClick={() => void deleteProject(project)}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
-          )
-        })}
-      </div>
-
-      <div className="task-list" aria-live="polite">
-        {loading ? (
-          <div className="task-empty"><span className="spinner" /> Loading your tasks…</div>
-        ) : filteredTasks.length === 0 ? (
-          <div className="task-empty">
-            <span className="task-empty-icon">
-              {taskView === 'done' ? <CheckCircle2 size={19} /> : <ListTodo size={19} />}
-            </span>
-            <div>
-              <strong>
-                {taskView === 'done'
-                  ? 'Nothing done just yet.'
-                  : activeTaskCount === 0
-                    ? 'A fresh page.'
-                    : 'No tasks in this project yet.'}
-              </strong>
-              <p>
-                {taskView === 'done'
-                  ? 'Completed tasks will be kept here for you.'
-                  : activeTaskCount === 0
-                    ? 'Add a task to give your next focus session a direction.'
-                    : 'Add a task or choose another project.'}
-              </p>
-            </div>
+      <div className="work-management-layout">
+        <aside className="project-sidebar" aria-label="Projects">
+          <div className="project-sidebar-heading">
+            <span>Projects</span>
+            <span className="project-count">{data.projects.length}</span>
           </div>
-        ) : (
-          filteredTasks.map((task) => {
-            const project = data.projects.find((item) => item.id === task.projectId)
-            return (
-              <article className={`task-row ${task.completed ? 'completed' : ''}`} key={task.id}>
-                <button
-                  className={`task-complete-button ${task.completed ? 'checked' : ''}`}
-                  aria-label={task.completed ? `Restore ${task.name} to active tasks` : `Complete ${task.name}`}
-                  aria-pressed={task.completed}
-                  title={task.completed ? 'Restore task' : 'Mark task done'}
-                  disabled={task.id === lockedTaskId}
-                  onClick={() => void toggleTask(task.id)}
-                >
-                  {task.completed ? <RotateCcw size={12} /> : <Check size={13} />}
-                </button>
-                <div className="task-main">
-                  <div className="task-title-line">
-                    <h3>{task.name}</h3>
-                    {project && <span className="task-project-tag">{project.name}</span>}
-                    {!project && task.projectId && <span className="task-project-tag orphaned">Unassigned</span>}
-                    {task.completed && <span className="task-done-tag">Completed</span>}
-                  </div>
-                  {task.notes && <p className="task-notes">{task.notes}</p>}
-                  <div className="task-meta">
-                    <span>
-                      <CheckCircle2 size={13} />
-                      {task.completedPomodoros}/{task.estimatedPomodoros} Pomodoros
-                    </span>
-                  </div>
-                  <div
-                    className="task-progress"
-                    role="progressbar"
-                    aria-label={`${task.name} Pomodoro progress`}
-                    aria-valuemin={0}
-                    aria-valuemax={task.estimatedPomodoros}
-                    aria-valuenow={Math.min(task.completedPomodoros, task.estimatedPomodoros)}
-                    aria-valuetext={`${task.completedPomodoros} of ${task.estimatedPomodoros} Pomodoros completed`}
+          <div className="project-filters">
+            <button
+              className={`project-filter ${filterProjectId === null ? 'active' : ''}`}
+              onClick={() => setFilterProjectId(null)}
+            >
+              <span className="project-filter-dot all-projects-dot" />
+              All projects <span>{filteredTasks.length}</span>
+            </button>
+            {data.projects.map((project) => {
+              const taskCount = filteredTasks.filter((task) => task.projectId === project.id).length
+              return (
+                <div className="project-filter-group" key={project.id}>
+                  <button
+                    className={`project-filter ${filterProjectId === project.id ? 'active' : ''}`}
+                    onClick={() => setFilterProjectId(project.id)}
                   >
-                    <span
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (task.completedPomodoros / task.estimatedPomodoros) * 100,
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="task-row-actions">
+                    <span className="project-filter-dot" />
+                    <span className="project-filter-name">{project.name}</span>
+                    <span>{taskCount}</span>
+                  </button>
                   <button
                     className="project-action-icon"
-                    aria-label={`Edit ${task.name}`}
-                    title={`Edit ${task.name}`}
-                    onClick={() => openTaskEditor(task)}
+                    aria-label={`Edit ${project.name}`}
+                    title={`Edit ${project.name}`}
+                    onClick={() => openProjectEditor(project)}
                   >
-                    <Pencil size={14} />
+                    <Pencil size={12} />
                   </button>
                   <button
-                    className="project-action-icon delete-task-button"
-                    aria-label={`Delete ${task.name}`}
-                    title={`Delete ${task.name}`}
-                    disabled={task.id === lockedTaskId || (taskView === 'done' && saving)}
-                    onClick={() => void deleteTask(task.id)}
+                    className="project-action-icon"
+                    aria-label={`Delete ${project.name}`}
+                    title={`Delete ${project.name}`}
+                    onClick={() => void deleteProject(project)}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={12} />
                   </button>
                 </div>
-              </article>
-            )
-          })
-        )}
+              )
+            })}
+          </div>
+        </aside>
+
+        <section className="task-management" aria-label="Tasks">
+          <div className="task-view-tabs" role="tablist" aria-label="Task status">
+            <button
+              role="tab"
+              aria-selected={taskView === 'active'}
+              className={`task-view-tab ${taskView === 'active' ? 'active' : ''}`}
+              onClick={() => setTaskView('active')}
+            >
+              <ListTodo size={14} /> To do <span>{activeTaskCount}</span>
+            </button>
+            <button
+              role="tab"
+              aria-selected={taskView === 'done'}
+              className={`task-view-tab ${taskView === 'done' ? 'active' : ''}`}
+              onClick={() => setTaskView('done')}
+            >
+              <CheckCircle2 size={14} /> Done <span>{doneTaskCount}</span>
+            </button>
+          </div>
+
+          <div className="task-list" aria-live="polite">
+            {loading ? (
+              <div className="task-empty"><span className="spinner" /> Loading your tasks…</div>
+            ) : filteredTasks.length === 0 ? (
+              <div className="task-empty">
+                <span className="task-empty-icon">
+                  {taskView === 'done' ? <CheckCircle2 size={19} /> : <ListTodo size={19} />}
+                </span>
+                <div>
+                  <strong>
+                    {taskView === 'done'
+                      ? 'Nothing done just yet.'
+                      : activeTaskCount === 0
+                        ? 'A fresh page.'
+                        : 'No tasks in this project yet.'}
+                  </strong>
+                  <p>
+                    {taskView === 'done'
+                      ? 'Completed tasks will be kept here for you.'
+                      : activeTaskCount === 0
+                        ? 'Add a task to give your next focus session a direction.'
+                        : 'Add a task or choose another project.'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              filteredTasks.map((task) => {
+                const project = data.projects.find((item) => item.id === task.projectId)
+                return (
+                  <article className={`task-row ${task.completed ? 'completed' : ''}`} key={task.id}>
+                    <button
+                      className={`task-complete-button ${task.completed ? 'checked' : ''}`}
+                      aria-label={task.completed ? `Restore ${task.name} to active tasks` : `Complete ${task.name}`}
+                      aria-pressed={task.completed}
+                      title={task.completed ? 'Restore task' : 'Mark task done'}
+                      disabled={task.id === lockedTaskId}
+                      onClick={() => void toggleTask(task.id)}
+                    >
+                      {task.completed ? <RotateCcw size={12} /> : <Check size={13} />}
+                    </button>
+                    <div className="task-main">
+                      <div className="task-title-line">
+                        <h3>{task.name}</h3>
+                        {project && <span className="task-project-tag">{project.name}</span>}
+                        {!project && task.projectId && <span className="task-project-tag orphaned">Unassigned</span>}
+                        {task.completed && <span className="task-done-tag">Completed</span>}
+                      </div>
+                      {task.notes && <p className="task-notes">{task.notes}</p>}
+                      <div className="task-meta">
+                        <span>
+                          <CheckCircle2 size={13} />
+                          {task.completedPomodoros}/{task.estimatedPomodoros} Pomodoros
+                        </span>
+                      </div>
+                      <div
+                        className="task-progress"
+                        role="progressbar"
+                        aria-label={`${task.name} Pomodoro progress`}
+                        aria-valuemin={0}
+                        aria-valuemax={task.estimatedPomodoros}
+                        aria-valuenow={Math.min(task.completedPomodoros, task.estimatedPomodoros)}
+                        aria-valuetext={`${task.completedPomodoros} of ${task.estimatedPomodoros} Pomodoros completed`}
+                      >
+                        <span
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              (task.completedPomodoros / task.estimatedPomodoros) * 100,
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="task-row-actions">
+                      <button
+                        className="project-action-icon"
+                        aria-label={`Edit ${task.name}`}
+                        title={`Edit ${task.name}`}
+                        onClick={() => openTaskEditor(task)}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        className="project-action-icon delete-task-button"
+                        aria-label={`Delete ${task.name}`}
+                        title={`Delete ${task.name}`}
+                        disabled={task.id === lockedTaskId || (taskView === 'done' && saving)}
+                        onClick={() => void deleteTask(task.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </article>
+                )
+              })
+            )}
+          </div>
+        </section>
       </div>
 
       {editor && (
