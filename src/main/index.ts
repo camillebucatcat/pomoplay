@@ -86,6 +86,9 @@ function registerWorkItemsHandlers(): void {
     if (typeof id !== 'string') throw new Error('Choose a valid task.')
     return workItems.completePomodoro(id)
   })
+  handleAppIpc('work-items:clear-completed-tasks', () =>
+    workItems.clearCompletedTasks(),
+  )
   handleAppIpc('work-items:toggle-task', (id) => {
     if (typeof id !== 'string') throw new Error('Choose a valid task.')
     return workItems.toggleTask(id)

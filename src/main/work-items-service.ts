@@ -134,6 +134,13 @@ export class WorkItemsService {
     })
   }
 
+  clearCompletedTasks(): Promise<WorkItemsSnapshot> {
+    return this.mutate((current) => ({
+      ...current,
+      tasks: current.tasks.filter((task) => !task.completed),
+    }))
+  }
+
   toggleTask(id: string): Promise<WorkItemsSnapshot> {
     return this.mutate((current) => {
       if (!current.tasks.some((task) => task.id === id)) {

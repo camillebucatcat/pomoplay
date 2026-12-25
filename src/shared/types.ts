@@ -55,6 +55,7 @@ export interface WorkItemsApi {
   createTask(input: PomodoroTaskInput): Promise<WorkItemsSnapshot>
   updateTask(id: string, input: PomodoroTaskInput): Promise<WorkItemsSnapshot>
   completePomodoro(id: string): Promise<WorkItemsSnapshot>
+  clearCompletedTasks(): Promise<WorkItemsSnapshot>
   toggleTask(id: string): Promise<WorkItemsSnapshot>
   deleteTask(id: string): Promise<WorkItemsSnapshot>
 }

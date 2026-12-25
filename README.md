@@ -23,7 +23,7 @@ Spotify's current playback endpoints require an active Spotify playback device, 
 
 ## Projects and tasks
 
-Create projects and Pomodoro tasks from the **Projects & tasks** panel. Select a task before starting a focus session to track completed Pomodoros against its estimate. Tasks keep their estimate, completed-session count, notes, completion state, and optional project assignment across app restarts. Data is saved locally in PomoPlay's Electron user-data directory; deleting a project keeps its tasks and removes only their project assignment.
+Create projects and Pomodoro tasks from the **Projects & tasks** panel. Select a task before starting a focus session to track completed Pomodoros against its estimate. Use the **To do** and **Done** tabs to manage active and completed tasks; restore completed tasks or clear them all after confirmation. Tasks keep their estimate, completed-session count, notes, completion state, and optional project assignment across app restarts. Data is saved locally in PomoPlay's Electron user-data directory; deleting a project keeps its tasks and removes only their project assignment.
 
 ## Security
 

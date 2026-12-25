@@ -27,6 +27,8 @@ const workItems: WorkItemsApi = {
     ipcRenderer.invoke('work-items:update-task', id, input),
   completePomodoro: (id) =>
     ipcRenderer.invoke('work-items:complete-pomodoro', id),
+  clearCompletedTasks: () =>
+    ipcRenderer.invoke('work-items:clear-completed-tasks'),
   toggleTask: (id) => ipcRenderer.invoke('work-items:toggle-task', id),
   deleteTask: (id) => ipcRenderer.invoke('work-items:delete-task', id),
 }

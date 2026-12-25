@@ -96,7 +96,9 @@ function App(): React.JSX.Element {
   useEffect(() => {
     if (
       selectedTaskId &&
-      !workItemsData.tasks.some((task) => task.id === selectedTaskId)
+      !workItemsData.tasks.some(
+        (task) => task.id === selectedTaskId && !task.completed,
+      )
     ) {
       setSelectedTaskId(null)
     }
@@ -305,7 +307,7 @@ function App(): React.JSX.Element {
               onChange={(event) => setSelectedTaskId(event.target.value || null)}
             >
               <option value="">No task</option>
-              {workItemsData.tasks.map((task) => (
+              {workItemsData.tasks.filter((task) => !task.completed).map((task) => (
                 <option key={task.id} value={task.id}>
                   {task.name} ({task.completedPomodoros}/{task.estimatedPomodoros})
                 </option>
@@ -549,6 +551,7 @@ function WorkItemsPanel({
   onDataChange: (data: WorkItemsSnapshot) => void
   onError: (message: string) => void
 }): React.JSX.Element {
+  const [taskView, setTaskView] = useState<'active' | 'done'>('active')
   const [saving, setSaving] = useState(false)
   const [filterProjectId, setFilterProjectId] = useState<string | null>(null)
   const [editor, setEditor] = useState<WorkItemEditor>(null)
@@ -560,13 +563,15 @@ function WorkItemsPanel({
     projectId: null,
   })
 
-  const filteredTasks = useMemo(
-    () =>
-      data.tasks.filter(
-        (task) => filterProjectId === null || task.projectId === filterProjectId,
-      ),
-    [data.tasks, filterProjectId],
-  )
+  const activeTaskCount = data.tasks.filter((task) => !task.completed).length
+  const doneTaskCount = data.tasks.filter((task) => task.completed).length
+  const filteredTasks = useMemo(() => {
+    return data.tasks.filter(
+      (task) =>
+        task.completed === (taskView === 'done') &&
+        (filterProjectId === null || task.projectId === filterProjectId),
+    )
+  }, [data.tasks, filterProjectId, taskView])
 
   const openProjectEditor = (project?: PomodoroProject) => {
     setProjectName(project?.name ?? '')
@@ -644,6 +649,21 @@ function WorkItemsPanel({
     }
   }
 
+  const clearAllDone = async () => {
+    if (doneTaskCount === 0) return
+    const confirmation = window.confirm(
+      `Permanently delete all ${doneTaskCount} completed ${doneTaskCount === 1 ? 'task' : 'tasks'}? Active tasks and their progress will not be changed.`,
+    )
+    if (!confirmation) return
+
+    try {
+      onDataChange(await window.workItems.clearCompletedTasks())
+      setTaskView('active')
+    } catch (cause) {
+      onError((cause as Error).message)
+    }
+  }
+
   return (
     <section className="work-panel panel lg:col-span-2" aria-labelledby="work-title">
       <div className="work-panel-header">
@@ -653,6 +673,13 @@ function WorkItemsPanel({
           <p>Keep your next small steps close by.</p>
         </div>
         <div className="work-panel-actions">
+          <button
+            className="clear-done-button"
+            disabled={doneTaskCount === 0 || saving}
+            onClick={() => void clearAllDone()}
+          >
+            <Trash2 size={14} /> <span>Clear All Done</span>
+          </button>
           <button className="secondary-action-button" onClick={() => openProjectEditor()}>
             <FolderPlus size={15} /> <span>New project</span>
           </button>
@@ -662,15 +689,34 @@ function WorkItemsPanel({
         </div>
       </div>
 
+      <div className="task-view-tabs" role="tablist" aria-label="Task status">
+        <button
+          role="tab"
+          aria-selected={taskView === 'active'}
+          className={`task-view-tab ${taskView === 'active' ? 'active' : ''}`}
+          onClick={() => setTaskView('active')}
+        >
+          <ListTodo size={14} /> To do <span>{activeTaskCount}</span>
+        </button>
+        <button
+          role="tab"
+          aria-selected={taskView === 'done'}
+          className={`task-view-tab ${taskView === 'done' ? 'active' : ''}`}
+          onClick={() => setTaskView('done')}
+        >
+          <CheckCircle2 size={14} /> Done <span>{doneTaskCount}</span>
+        </button>
+      </div>
+
       <div className="project-filters" aria-label="Filter tasks by project">
         <button
           className={`project-filter ${filterProjectId === null ? 'active' : ''}`}
           onClick={() => setFilterProjectId(null)}
         >
-          All tasks <span>{data.tasks.length}</span>
+          All projects <span>{filteredTasks.length}</span>
         </button>
         {data.projects.map((project) => {
-          const taskCount = data.tasks.filter((task) => task.projectId === project.id).length
+          const taskCount = filteredTasks.filter((task) => task.projectId === project.id).length
           return (
             <div className="project-filter-group" key={project.id}>
               <button
@@ -706,10 +752,24 @@ function WorkItemsPanel({
           <div className="task-empty"><span className="spinner" /> Loading your tasks…</div>
         ) : filteredTasks.length === 0 ? (
           <div className="task-empty">
-            <span className="task-empty-icon"><ListTodo size={19} /></span>
+            <span className="task-empty-icon">
+              {taskView === 'done' ? <CheckCircle2 size={19} /> : <ListTodo size={19} />}
+            </span>
             <div>
-              <strong>{data.tasks.length === 0 ? 'A fresh page.' : 'No tasks in this project yet.'}</strong>
-              <p>{data.tasks.length === 0 ? 'Add a task to give your next focus session a direction.' : 'Add a task or choose another project.'}</p>
+              <strong>
+                {taskView === 'done'
+                  ? 'Nothing done just yet.'
+                  : activeTaskCount === 0
+                    ? 'A fresh page.'
+                    : 'No tasks in this project yet.'}
+              </strong>
+              <p>
+                {taskView === 'done'
+                  ? 'Completed tasks will be kept here for you.'
+                  : activeTaskCount === 0
+                    ? 'Add a task to give your next focus session a direction.'
+                    : 'Add a task or choose another project.'}
+              </p>
             </div>
           </div>
         ) : (
@@ -719,17 +779,20 @@ function WorkItemsPanel({
               <article className={`task-row ${task.completed ? 'completed' : ''}`} key={task.id}>
                 <button
                   className={`task-complete-button ${task.completed ? 'checked' : ''}`}
-                  aria-label={task.completed ? `Mark ${task.name} incomplete` : `Complete ${task.name}`}
+                  aria-label={task.completed ? `Restore ${task.name} to active tasks` : `Complete ${task.name}`}
                   aria-pressed={task.completed}
+                  title={task.completed ? 'Restore task' : 'Mark task done'}
+                  disabled={task.id === lockedTaskId}
                   onClick={() => void toggleTask(task.id)}
                 >
-                  {task.completed && <Check size={13} />}
+                  {task.completed ? <RotateCcw size={12} /> : <Check size={13} />}
                 </button>
                 <div className="task-main">
                   <div className="task-title-line">
                     <h3>{task.name}</h3>
                     {project && <span className="task-project-tag">{project.name}</span>}
                     {!project && task.projectId && <span className="task-project-tag orphaned">Unassigned</span>}
+                    {task.completed && <span className="task-done-tag">Completed</span>}
                   </div>
                   {task.notes && <p className="task-notes">{task.notes}</p>}
                   <div className="task-meta">
@@ -770,7 +833,7 @@ function WorkItemsPanel({
                     className="project-action-icon delete-task-button"
                     aria-label={`Delete ${task.name}`}
                     title={`Delete ${task.name}`}
-                    disabled={task.id === lockedTaskId}
+                    disabled={task.id === lockedTaskId || (taskView === 'done' && saving)}
                     onClick={() => void deleteTask(task.id)}
                   >
                     <Trash2 size={14} />
