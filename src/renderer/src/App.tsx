@@ -34,7 +34,7 @@ import type {
 type SessionMode = 'focus' | 'short' | 'long'
 
 const SESSION_MINUTES: Record<SessionMode, number> = {
-  focus: 1,
+  focus: 25,
   short: 5,
   long: 15,
 }
@@ -712,7 +712,7 @@ function WorkItemsPanel({
                     onClick={() => setFilterProjectId(project.id)}
                   >
                     <span className="project-filter-dot" />
-                    <span className="project-filter-name">{project.name}</span>
+                    <span className="project-filter-name ml-1">{project.name}</span>
                     <span>{taskCount}</span>
                   </button>
                   <button
