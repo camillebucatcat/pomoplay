@@ -21,6 +21,10 @@ Open PomoPlay's settings, paste in the Spotify app's **client ID**, and choose *
 
 Spotify's current playback endpoints require an active Spotify playback device, and playback control may require Premium. Start Spotify on a device if PomoPlay reports that no playback device is available.
 
+## Timer settings
+
+Open **Settings** to customize Pomodoro, short-break, and long-break durations, as well as the number of completed focus sessions before a long break. Defaults are 25, 5, and 15 minutes, with a long break every 4 focus sessions. Settings are saved locally and restored on launch; changes do not interrupt an in-progress session.
+
 ## Projects and tasks
 
 Create projects and Pomodoro tasks from the **Projects & tasks** panel. Select a task before starting a focus session to track completed Pomodoros against its estimate. Use the **To do** and **Done** tabs to manage active and completed tasks; restore completed tasks or clear them all after confirmation. Tasks keep their estimate, completed-session count, notes, completion state, and optional project assignment across app restarts. Data is saved locally in PomoPlay's Electron user-data directory; deleting a project keeps its tasks and removes only their project assignment.

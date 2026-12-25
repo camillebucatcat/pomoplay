@@ -8,11 +8,13 @@ import {
 } from 'electron'
 import { join } from 'node:path'
 import { SpotifyService } from './spotify-service'
+import { TimerSettingsService } from './timer-settings-service'
 import { WorkItemsService } from './work-items-service'
 import type { PomodoroTaskInput } from '../shared/types'
 
 let mainWindow: BrowserWindow | null = null
 let spotify: SpotifyService
+let timerSettings: TimerSettingsService
 let workItems: WorkItemsService
 
 function createWindow(): void {
@@ -99,6 +101,13 @@ function registerWorkItemsHandlers(): void {
   })
 }
 
+function registerTimerSettingsHandlers(): void {
+  handleAppIpc('timer-settings:get', () => timerSettings.getSettings())
+  handleAppIpc('timer-settings:save', (settings) =>
+    timerSettings.saveSettings(settings),
+  )
+}
+
 function parseTaskInput(input: unknown): PomodoroTaskInput {
   if (
     typeof input !== 'object' ||
@@ -158,8 +167,18 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
+  timerSettings = new TimerSettingsService(app.getPath('userData'))
+  try {
+    await timerSettings.initialize()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    dialog.showErrorBox('PomoPlay could not load timer settings', message)
+    app.quit()
+    return
+  }
   registerSpotifyHandlers()
   registerWorkItemsHandlers()
+  registerTimerSettingsHandlers()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

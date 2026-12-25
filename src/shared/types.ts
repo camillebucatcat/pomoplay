@@ -40,6 +40,20 @@ export interface WorkItemsSnapshot {
   tasks: PomodoroTask[]
 }
 
+export interface TimerSettings {
+  focusMinutes: number
+  shortBreakMinutes: number
+  longBreakMinutes: number
+  longBreakInterval: number
+}
+
+export const DEFAULT_TIMER_SETTINGS: TimerSettings = {
+  focusMinutes: 25,
+  shortBreakMinutes: 5,
+  longBreakMinutes: 15,
+  longBreakInterval: 4,
+}
+
 export interface PomodoroTaskInput {
   name: string
   estimatedPomodoros: number
@@ -58,6 +72,11 @@ export interface WorkItemsApi {
   clearCompletedTasks(): Promise<WorkItemsSnapshot>
   toggleTask(id: string): Promise<WorkItemsSnapshot>
   deleteTask(id: string): Promise<WorkItemsSnapshot>
+}
+
+export interface TimerSettingsApi {
+  get(): Promise<TimerSettings>
+  save(settings: TimerSettings): Promise<TimerSettings>
 }
 
 export interface SpotifyApi {

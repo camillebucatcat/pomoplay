@@ -21,6 +21,10 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
+import {
+  DEFAULT_TIMER_SETTINGS,
+  type TimerSettings,
+} from '../../shared/types'
 import type {
   PomodoroProject,
   PomodoroTask,
@@ -33,13 +37,9 @@ import type {
 
 type SessionMode = 'focus' | 'short' | 'long'
 
-const SESSION_MINUTES: Record<SessionMode, number> = {
-  focus: 25,
-  short: 5,
-  long: 15,
-}
+type TimerSettingsForm = Record<keyof TimerSettings, string>
 
-const FOCUS_SESSIONS_PER_CYCLE = 4
+const SESSION_CYCLE_MARKERS = 4
 
 const MODE_LABELS: Record<SessionMode, string> = {
   focus: 'Focus',
@@ -47,9 +47,71 @@ const MODE_LABELS: Record<SessionMode, string> = {
   long: 'Long break',
 }
 
+const TIMER_SETTING_FIELDS: {
+  key: keyof TimerSettings
+  label: string
+  suffix: string
+}[] = [
+  { key: 'focusMinutes', label: 'Pomodoro', suffix: 'minutes' },
+  { key: 'shortBreakMinutes', label: 'Short Break', suffix: 'minutes' },
+  { key: 'longBreakMinutes', label: 'Long Break', suffix: 'minutes' },
+  { key: 'longBreakInterval', label: 'Long Break Interval', suffix: 'sessions' },
+]
+
+function getSessionDurationSeconds(mode: SessionMode, settings: TimerSettings): number {
+  const minutes = {
+    focus: settings.focusMinutes,
+    short: settings.shortBreakMinutes,
+    long: settings.longBreakMinutes,
+  }[mode]
+  return minutes * 60
+}
+
+function createTimerSettingsForm(settings: TimerSettings): TimerSettingsForm {
+  return {
+    focusMinutes: String(settings.focusMinutes),
+    shortBreakMinutes: String(settings.shortBreakMinutes),
+    longBreakMinutes: String(settings.longBreakMinutes),
+    longBreakInterval: String(settings.longBreakInterval),
+  }
+}
+
+function parseTimerSettingsForm(form: TimerSettingsForm): TimerSettings | null {
+  const settings = {
+    focusMinutes: Number(form.focusMinutes),
+    shortBreakMinutes: Number(form.shortBreakMinutes),
+    longBreakMinutes: Number(form.longBreakMinutes),
+    longBreakInterval: Number(form.longBreakInterval),
+  }
+  const maxSafeMinutes = Math.floor(Number.MAX_SAFE_INTEGER / 60)
+  if (
+    !Number.isSafeInteger(settings.focusMinutes) ||
+    settings.focusMinutes < 1 ||
+    settings.focusMinutes > maxSafeMinutes ||
+    !Number.isSafeInteger(settings.shortBreakMinutes) ||
+    settings.shortBreakMinutes < 1 ||
+    settings.shortBreakMinutes > maxSafeMinutes ||
+    !Number.isSafeInteger(settings.longBreakMinutes) ||
+    settings.longBreakMinutes < 1 ||
+    settings.longBreakMinutes > maxSafeMinutes ||
+    !Number.isSafeInteger(settings.longBreakInterval) ||
+    settings.longBreakInterval < 1
+  ) {
+    return null
+  }
+  return settings
+}
+
 function App(): React.JSX.Element {
   const [mode, setMode] = useState<SessionMode>('focus')
-  const [secondsLeft, setSecondsLeft] = useState(SESSION_MINUTES.focus * 60)
+  const [timerSettings, setTimerSettings] = useState<TimerSettings>(DEFAULT_TIMER_SETTINGS)
+  const [timerSettingsReady, setTimerSettingsReady] = useState(false)
+  const [sessionDurationSeconds, setSessionDurationSeconds] = useState(
+    DEFAULT_TIMER_SETTINGS.focusMinutes * 60,
+  )
+  const [secondsLeft, setSecondsLeft] = useState(
+    DEFAULT_TIMER_SETTINGS.focusMinutes * 60,
+  )
   const [isRunning, setIsRunning] = useState(false)
   const [completedSessions, setCompletedSessions] = useState(0)
   const [workItemsData, setWorkItemsData] = useState<WorkItemsSnapshot>({
@@ -66,6 +128,47 @@ function App(): React.JSX.Element {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [timerSettingsDraft, setTimerSettingsDraft] = useState<TimerSettingsForm>(
+    createTimerSettingsForm(DEFAULT_TIMER_SETTINGS),
+  )
+  const [savingTimerSettings, setSavingTimerSettings] = useState(false)
+  const [timerSettingsMessage, setTimerSettingsMessage] = useState('')
+  const [timerSettingsError, setTimerSettingsError] = useState('')
+  const pendingTimerSettingsRef = useRef<TimerSettings | null>(null)
+  const timerStateRef = useRef({
+    mode,
+    isRunning,
+    secondsLeft,
+    sessionDurationSeconds,
+  })
+  timerStateRef.current = {
+    mode,
+    isRunning,
+    secondsLeft,
+    sessionDurationSeconds,
+  }
+
+  useEffect(() => {
+    let active = true
+    void window.timerSettings.get()
+      .then((settings) => {
+        if (!active) return
+        setTimerSettings(settings)
+        const duration = getSessionDurationSeconds('focus', settings)
+        setSessionDurationSeconds(duration)
+        setSecondsLeft(duration)
+        setTimerSettingsDraft(createTimerSettingsForm(settings))
+      })
+      .catch((cause: Error) => {
+        if (active) setError(cause.message)
+      })
+      .finally(() => {
+        if (active) setTimerSettingsReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     void window.spotify.getConnection()
@@ -150,17 +253,30 @@ function App(): React.JSX.Element {
           .catch((cause: Error) => setError(cause.message))
       }
       const nextMode: SessionMode =
-        nextCompletedSessions % FOCUS_SESSIONS_PER_CYCLE === 0 ? 'long' : 'short'
+        nextCompletedSessions % timerSettings.longBreakInterval === 0 ? 'long' : 'short'
+      const nextDuration = getSessionDurationSeconds(nextMode, timerSettings)
       setMode(nextMode)
-      setSecondsLeft(SESSION_MINUTES[nextMode] * 60)
+      setSessionDurationSeconds(nextDuration)
+      setSecondsLeft(nextDuration)
     } else if (mode !== 'focus') {
+      const nextDuration = getSessionDurationSeconds('focus', timerSettings)
       setMode('focus')
-      setSecondsLeft(SESSION_MINUTES.focus * 60)
+      setSessionDurationSeconds(nextDuration)
+      setSecondsLeft(nextDuration)
     }
     setActiveTaskId(null)
-  }, [activeTaskId, completedSessions, isRunning, mode, secondsLeft])
+  }, [activeTaskId, completedSessions, isRunning, mode, secondsLeft, timerSettings])
 
-  const totalSeconds = SESSION_MINUTES[mode] * 60
+  useEffect(() => {
+    const pendingSettings = pendingTimerSettingsRef.current
+    if (!pendingSettings || isRunning || secondsLeft !== sessionDurationSeconds) return
+    pendingTimerSettingsRef.current = null
+    const duration = getSessionDurationSeconds(mode, pendingSettings)
+    setSessionDurationSeconds(duration)
+    setSecondsLeft(duration)
+  }, [isRunning, mode, secondsLeft, sessionDurationSeconds, timerSettings])
+
+  const totalSeconds = sessionDurationSeconds
   const progress = 1 - secondsLeft / totalSeconds
   const timeLabel = useMemo(() => {
     const minutes = Math.floor(secondsLeft / 60).toString().padStart(2, '0')
@@ -169,16 +285,20 @@ function App(): React.JSX.Element {
   }, [secondsLeft])
 
   const changeMode = (nextMode: SessionMode) => {
+    const duration = getSessionDurationSeconds(nextMode, timerSettings)
     setMode(nextMode)
-    setSecondsLeft(SESSION_MINUTES[nextMode] * 60)
+    setSessionDurationSeconds(duration)
+    setSecondsLeft(duration)
     setIsRunning(false)
     setActiveTaskId(null)
     completionHandled.current = false
   }
 
   const resetTimer = () => {
+    const duration = getSessionDurationSeconds(mode, timerSettings)
     setIsRunning(false)
-    setSecondsLeft(totalSeconds)
+    setSessionDurationSeconds(duration)
+    setSecondsLeft(duration)
     setActiveTaskId(null)
     completionHandled.current = false
   }
@@ -215,6 +335,62 @@ function App(): React.JSX.Element {
     }
   }
 
+  const persistTimerSettings = async (settings: TimerSettings) => {
+    const stateWhenSaving = timerStateRef.current
+    const sessionInProgressWhenSaving =
+      stateWhenSaving.isRunning ||
+      stateWhenSaving.secondsLeft !== stateWhenSaving.sessionDurationSeconds
+    setSavingTimerSettings(true)
+    setTimerSettingsMessage('')
+    setTimerSettingsError('')
+    try {
+      const saved = await window.timerSettings.save(settings)
+      setTimerSettings(saved)
+      setTimerSettingsDraft(createTimerSettingsForm(saved))
+      const currentTimer = timerStateRef.current
+      if (
+        sessionInProgressWhenSaving ||
+        currentTimer.isRunning ||
+        currentTimer.secondsLeft !== currentTimer.sessionDurationSeconds
+      ) {
+        pendingTimerSettingsRef.current = saved
+      } else {
+        pendingTimerSettingsRef.current = null
+        const duration = getSessionDurationSeconds(currentTimer.mode, saved)
+        setSessionDurationSeconds(duration)
+        setSecondsLeft(duration)
+      }
+      setTimerSettingsMessage('Timer settings saved.')
+    } catch (cause) {
+      setTimerSettingsError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setSavingTimerSettings(false)
+    }
+  }
+
+  const saveTimerSettings = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const settings = parseTimerSettingsForm(timerSettingsDraft)
+    if (!settings) {
+      setTimerSettingsError('Enter positive whole numbers for each timer setting.')
+      return
+    }
+    void persistTimerSettings(settings)
+  }
+
+  const resetTimerSettings = () => {
+    const defaults = { ...DEFAULT_TIMER_SETTINGS }
+    setTimerSettingsDraft(createTimerSettingsForm(defaults))
+    void persistTimerSettings(defaults)
+  }
+
+  const openSettings = () => {
+    setTimerSettingsDraft(createTimerSettingsForm(timerSettings))
+    setTimerSettingsMessage('')
+    setTimerSettingsError('')
+    setShowSettings(true)
+  }
+
   const runPlayback = async (action: () => Promise<void>) => {
     try {
       setError('')
@@ -244,12 +420,13 @@ function App(): React.JSX.Element {
   const selectedTask = workItemsData.tasks.find((task) => task.id === selectedTaskId)
   const taskSelectionLocked =
     isRunning || (mode === 'focus' && secondsLeft > 0 && secondsLeft < totalSeconds)
+  const sessionsInCycle = completedSessions % timerSettings.longBreakInterval
   const completedSessionsInCycle =
-    mode === 'long' &&
-    completedSessions > 0 &&
-    completedSessions % FOCUS_SESSIONS_PER_CYCLE === 0
-      ? FOCUS_SESSIONS_PER_CYCLE
-      : completedSessions % FOCUS_SESSIONS_PER_CYCLE
+    mode === 'long' && completedSessions > 0 && sessionsInCycle === 0
+      ? SESSION_CYCLE_MARKERS
+      : Math.floor(
+          (sessionsInCycle / timerSettings.longBreakInterval) * SESSION_CYCLE_MARKERS,
+        )
 
   return (
     <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7">
@@ -262,8 +439,9 @@ function App(): React.JSX.Element {
           <span className="today-label"><Sparkles size={14} /> A little more present</span>
           <button
             className="icon-button settings-trigger"
-            aria-label="Spotify settings"
-            onClick={() => setShowSettings((show) => !show)}
+            aria-label="Settings"
+            disabled={!timerSettingsReady}
+            onClick={() => showSettings ? setShowSettings(false) : openSettings()}
           >
             <SlidersHorizontal size={17} />
           </button>
@@ -284,6 +462,7 @@ function App(): React.JSX.Element {
                 aria-selected={mode === item}
                 className={`mode-tab ${mode === item ? 'active' : ''}`}
                 onClick={() => changeMode(item)}
+                disabled={!timerSettingsReady}
               >
                 {MODE_LABELS[item]}
               </button>
@@ -345,12 +524,18 @@ function App(): React.JSX.Element {
             </button>
             <button
               className="start-button"
+              disabled={!timerSettingsReady}
               onClick={() => {
                 if (isRunning) {
                   setIsRunning(false)
                   return
                 }
-                if (secondsLeft === 0) setSecondsLeft(totalSeconds)
+                if (!timerSettingsReady) return
+                if (secondsLeft === 0) {
+                  const duration = getSessionDurationSeconds(mode, timerSettings)
+                  setSessionDurationSeconds(duration)
+                  setSecondsLeft(duration)
+                }
                 if (secondsLeft === totalSeconds || secondsLeft === 0) {
                   completionHandled.current = false
                   setActiveTaskId(mode === 'focus' ? selectedTaskId : null)
@@ -364,7 +549,9 @@ function App(): React.JSX.Element {
                   ? 'Pause'
                   : secondsLeft === 0
                     ? 'Start again'
-                    : `Start ${MODE_LABELS[mode].toLowerCase()}`}
+                    : timerSettingsReady
+                      ? `Start ${MODE_LABELS[mode].toLowerCase()}`
+                      : 'Loading settings…'}
               </span>
             </button>
             <button
@@ -378,8 +565,11 @@ function App(): React.JSX.Element {
 
           <div className="session-footer">
             <span className="session-message"><span className="tiny-sun">✳</span> Small steps count.</span>
-            <div className="session-count" aria-label={`${completedSessions} sessions completed`}>
-              {Array.from({ length: FOCUS_SESSIONS_PER_CYCLE }, (_, index) => (
+            <div
+              className="session-count"
+              aria-label={`${completedSessions} sessions completed; long break every ${timerSettings.longBreakInterval} sessions`}
+            >
+              {Array.from({ length: SESSION_CYCLE_MARKERS }, (_, index) => (
                 <span key={index} className={`session-seed ${index < completedSessionsInCycle ? 'done' : ''}`} />
               ))}
               <span className="session-count-label">{completedSessions} today</span>
@@ -454,7 +644,7 @@ function App(): React.JSX.Element {
                     {busy ? 'Waiting for Spotify…' : 'Connect Spotify'}
                   </button>
                 ) : (
-                  <button className="connect-button" onClick={() => setShowSettings(true)}>
+                  <button className="connect-button" disabled={!timerSettingsReady} onClick={openSettings}>
                     <span className="spotify-glyph">◉</span> Set up Spotify
                   </button>
                 )}
@@ -469,7 +659,7 @@ function App(): React.JSX.Element {
 
           <div className="tip-card">
             <span className="tip-icon"><CircleHelp size={15} /></span>
-            <p><strong>A small tip</strong> — Focus for 25 minutes, then give yourself a proper little break.</p>
+            <p><strong>A small tip</strong> — Find a gentle focus rhythm, then give yourself a proper little break.</p>
           </div>
         </aside>
 
@@ -497,7 +687,7 @@ function App(): React.JSX.Element {
       {showSettings && (
         <div className="modal-backdrop" onClick={() => setShowSettings(false)}>
           <section
-            className="settings-modal"
+            className="settings-modal timer-settings-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="settings-title"
@@ -505,27 +695,93 @@ function App(): React.JSX.Element {
           >
             <button className="modal-close icon-button" aria-label="Close settings" onClick={() => setShowSettings(false)}><X size={17} /></button>
             <span className="settings-icon"><SlidersHorizontal size={18} /></span>
-            <h2 id="settings-title">Your Spotify setup</h2>
-            <p>Create a Spotify app in the Developer Dashboard, then paste its client ID here. Your ID is stored locally on this device.</p>
-            <label htmlFor="client-id">Spotify client ID</label>
-            <input
-              id="client-id"
-              value={clientId}
-              onChange={(event) => setClientId(event.target.value)}
-              placeholder="Paste your client ID"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <div className="redirect-note">
-              <span className="redirect-check"><Check size={12} /></span>
-              <p>Set your app’s redirect URI to <code>http://127.0.0.1:8888/callback</code> in Spotify’s dashboard.</p>
-            </div>
-            <button className="save-settings-button" disabled={busy || !clientId.trim()} onClick={() => void saveClientId()}>
-              {busy ? 'Saving…' : 'Save client ID'}
-            </button>
-            <a className="dashboard-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">
-              Open Spotify Developer Dashboard <ChevronRight size={14} />
-            </a>
+            <h2 id="settings-title">Settings</h2>
+            <p>Make your focus sessions feel right for you.</p>
+
+            <section className="timer-settings-section" aria-labelledby="timer-settings-title">
+              <h3 id="timer-settings-title">Timer Settings</h3>
+              <p className="timer-settings-caption">Time (minutes)</p>
+              <form onSubmit={saveTimerSettings}>
+                <div className="timer-settings-grid">
+                  {TIMER_SETTING_FIELDS.map((field) => (
+                    <div className="timer-setting-field" key={field.key}>
+                      <label htmlFor={`timer-${field.key}`}>{field.label}</label>
+                      <div className="timer-setting-input-wrap">
+                        <input
+                          id={`timer-${field.key}`}
+                          type="number"
+                          min="1"
+                          max={field.key === 'longBreakInterval'
+                            ? Number.MAX_SAFE_INTEGER
+                            : Math.floor(Number.MAX_SAFE_INTEGER / 60)}
+                          step="1"
+                          required
+                          disabled={!timerSettingsReady || savingTimerSettings}
+                          value={timerSettingsDraft[field.key]}
+                          onChange={(event) => {
+                            setTimerSettingsDraft((current) => ({
+                              ...current,
+                              [field.key]: event.target.value,
+                            }))
+                            setTimerSettingsMessage('')
+                            setTimerSettingsError('')
+                          }}
+                        />
+                        <span>{field.suffix}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="timer-settings-actions">
+                  <button
+                    className="reset-timer-settings-button"
+                    type="button"
+                    disabled={savingTimerSettings}
+                    onClick={resetTimerSettings}
+                  >
+                    Reset to Defaults
+                  </button>
+                  <button
+                    className="save-settings-button"
+                    type="submit"
+                    disabled={savingTimerSettings || !parseTimerSettingsForm(timerSettingsDraft)}
+                  >
+                    {savingTimerSettings ? 'Saving…' : 'Save Settings'}
+                  </button>
+                </div>
+                {timerSettingsMessage && (
+                  <p className="timer-settings-success" role="status">{timerSettingsMessage}</p>
+                )}
+                {timerSettingsError && (
+                  <p className="timer-settings-error" role="alert">{timerSettingsError}</p>
+                )}
+              </form>
+            </section>
+
+            <div className="settings-divider" />
+            <section className="spotify-settings-section" aria-labelledby="spotify-settings-title">
+              <h3 id="spotify-settings-title">Spotify</h3>
+              <p>Create a Spotify app in the Developer Dashboard, then paste its client ID here. Your ID is stored locally on this device.</p>
+              <label htmlFor="client-id">Spotify client ID</label>
+              <input
+                id="client-id"
+                value={clientId}
+                onChange={(event) => setClientId(event.target.value)}
+                placeholder="Paste your client ID"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <div className="redirect-note">
+                <span className="redirect-check"><Check size={12} /></span>
+                <p>Set your app’s redirect URI to <code>http://127.0.0.1:8888/callback</code> in Spotify’s dashboard.</p>
+              </div>
+              <button className="save-settings-button" disabled={busy || !clientId.trim()} onClick={() => void saveClientId()}>
+                {busy ? 'Saving…' : 'Save client ID'}
+              </button>
+              <a className="dashboard-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">
+                Open Spotify Developer Dashboard <ChevronRight size={14} />
+              </a>
+            </section>
           </section>
         </div>
       )}

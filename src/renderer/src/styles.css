@@ -140,14 +140,30 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .error-toast button { display: grid; place-items: center; flex-shrink: 0; border: 0; background: transparent; color: inherit; }
 .modal-backdrop { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(49, 53, 45, .24); backdrop-filter: blur(4px); }
 .settings-modal { position: relative; width: min(100%, 410px); padding: 30px; border: 1px solid #ece9df; border-radius: 22px; background: #fdfcf9; box-shadow: 0 20px 70px rgba(40, 45, 37, .16); }
+.timer-settings-modal { width: min(100%, 560px); max-height: calc(100vh - 36px); overflow-y: auto; }
 .modal-close { position: absolute; top: 17px; right: 17px; width: 30px; height: 30px; border-radius: 9px; }
 .settings-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #edf0e7; color: #708067; }
 .settings-modal h2 { margin: 17px 0 7px; color: #4e5548; font-size: 19px; font-weight: 620; letter-spacing: -.4px; }
 .settings-modal > p { margin: 0 0 20px; color: #929489; font-size: 11px; line-height: 1.65; }
+.timer-settings-modal h3 { margin: 0; color: #596150; font-size: 12px; font-weight: 650; }
+.timer-settings-section > .timer-settings-caption { margin: 4px 0 13px; color: #999b91; font-size: 9px; }
+.timer-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 14px; }
 .settings-modal label { display: block; margin-bottom: 7px; color: #6e7468; font-size: 10px; font-weight: 620; }
 .settings-modal input { width: 100%; height: 40px; outline: none; padding: 0 12px; border: 1px solid #e8e7df; border-radius: 10px; background: #fff; color: #53594e; font-size: 11px; }
 .settings-modal input:focus { border-color: #aab69e; box-shadow: 0 0 0 3px #eef1e9; }
 .settings-modal input::placeholder { color: #b3b4aa; }
+.timer-setting-input-wrap { position: relative; }
+.timer-setting-input-wrap input { padding-right: 62px; }
+.timer-setting-input-wrap > span { position: absolute; top: 50%; right: 11px; transform: translateY(-50%); color: #a1a398; font-size: 9px; pointer-events: none; }
+.timer-settings-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+.timer-settings-actions .save-settings-button { margin: 0; }
+.reset-timer-settings-button { height: 40px; padding: 0 10px; border: 1px solid #e8e7df; border-radius: 11px; background: rgba(255,255,255,.75); color: #72796b; font-size: 10px; font-weight: 580; }
+.reset-timer-settings-button:hover:not(:disabled) { border-color: #d3d8ca; background: #f7f8f3; }
+.timer-settings-success, .timer-settings-error { margin: 11px 0 0; font-size: 10px; }
+.timer-settings-success { color: #65765a; }
+.timer-settings-error { color: #9a6252; }
+.settings-divider { height: 1px; margin: 21px 0 17px; background: #eeede6; }
+.spotify-settings-section > p { margin: 7px 0 14px; color: #929489; font-size: 10px; line-height: 1.6; }
 .redirect-note { display: flex; align-items: flex-start; gap: 9px; margin: 13px 0 17px; padding: 11px; border-radius: 10px; background: #f4f4ee; }
 .redirect-check { display: grid; place-items: center; flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; background: #e4e9dc; color: #78866c; }
 .redirect-note p { margin: 0; color: #909287; font-size: 9px; line-height: 1.6; }
@@ -257,6 +273,10 @@ button:disabled { cursor: not-allowed; opacity: .65; }
   .task-row-actions { gap: 0; }
   .today-label { display: none; }
   .page-footer { padding-bottom: 10px; }
+}
+@media (max-width: 420px) {
+  .timer-settings-modal { padding: 26px 22px; }
+  .timer-settings-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 370px) {
   .mode-tab { padding-inline: 11px; }

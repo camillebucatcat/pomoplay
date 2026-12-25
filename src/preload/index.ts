@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { SpotifyApi, WorkItemsApi } from '../shared/types'
+import type {
+  SpotifyApi,
+  TimerSettingsApi,
+  WorkItemsApi,
+} from '../shared/types'
 
 const spotify: SpotifyApi = {
   getConnection: () => ipcRenderer.invoke('spotify:get-connection'),
@@ -34,3 +38,10 @@ const workItems: WorkItemsApi = {
 }
 
 contextBridge.exposeInMainWorld('workItems', workItems)
+
+const timerSettings: TimerSettingsApi = {
+  get: () => ipcRenderer.invoke('timer-settings:get'),
+  save: (settings) => ipcRenderer.invoke('timer-settings:save', settings),
+}
+
+contextBridge.exposeInMainWorld('timerSettings', timerSettings)
