@@ -699,6 +699,20 @@ function App(): React.JSX.Element {
             <p>Make your focus sessions feel right for you.</p>
 
             <section className="timer-settings-section" aria-labelledby="timer-settings-title">
+              {(timerSettingsMessage || timerSettingsError) && (
+                <div className="timer-settings-feedback-group">
+                  {timerSettingsMessage && (
+                    <p className="timer-settings-feedback timer-settings-success" role="status">
+                      {timerSettingsMessage}
+                    </p>
+                  )}
+                  {timerSettingsError && (
+                    <p className="timer-settings-feedback timer-settings-error" role="alert">
+                      {timerSettingsError}
+                    </p>
+                  )}
+                </div>
+              )}
               <h3 id="timer-settings-title">Timer Settings</h3>
               <p className="timer-settings-caption">Time (minutes)</p>
               <form onSubmit={saveTimerSettings}>
@@ -749,12 +763,6 @@ function App(): React.JSX.Element {
                     {savingTimerSettings ? 'Saving…' : 'Save Settings'}
                   </button>
                 </div>
-                {timerSettingsMessage && (
-                  <p className="timer-settings-success" role="status">{timerSettingsMessage}</p>
-                )}
-                {timerSettingsError && (
-                  <p className="timer-settings-error" role="alert">{timerSettingsError}</p>
-                )}
               </form>
             </section>
 
