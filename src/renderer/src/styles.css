@@ -107,9 +107,15 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .side-column { display: flex; flex-direction: column; gap: 15px; }
 .welcome-card { min-height: 216px; border-radius: 23px; padding: 25px 24px; position: relative; overflow: hidden; background: linear-gradient(122deg, #f1f0e9 0%, #f5f2e9 62%, #efeee5 100%); }
 .welcome-copy { position: relative; z-index: 1; }
+.welcome-message { animation: welcome-message-enter .45s ease both; }
+@keyframes welcome-message-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .welcome-kicker { color: #9d9b8e; font-size: 10px; font-weight: 550; letter-spacing: .15px; }
 .welcome-card h1 { margin: 13px 0 8px; font-size: 27px; letter-spacing: -1.05px; line-height: 1.13; font-weight: 470; color: #50564b; }
 .welcome-card h1 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400; color: #7e896d; }
+.welcome-card h1, .welcome-card p { overflow-wrap: anywhere; }
 .welcome-card p { margin: 0; max-width: 220px; color: #96978c; font-size: 10px; line-height: 1.6; }
 .plant-art { position: absolute; width: 129px; height: 170px; right: 15px; bottom: 0; }
 .plant-pot { position: absolute; bottom: -4px; left: 38px; width: 61px; height: 54px; background: #d3bda1; clip-path: polygon(8% 0, 92% 0, 80% 100%, 20% 100%); }
@@ -457,4 +463,5 @@ button:disabled { cursor: not-allowed; opacity: .65; }
   .app-shell::before, .app-shell::after, .app-shell .panel, .ring-progress {
     transition-duration: .01ms;
   }
+  .welcome-message { animation: none; }
 }

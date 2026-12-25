@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  memo,
   type Dispatch,
   type FormEvent,
   type SetStateAction,
@@ -61,6 +62,100 @@ const ALARM_SOUND_OPTIONS: { value: AlarmSound; label: string }[] = [
   { value: 'soft-notification', label: 'Soft Notification' },
 ]
 
+interface WelcomeMessage {
+  id: string
+  kicker: string
+  firstLine: string
+  secondLine: string
+  emphasis: string
+  body: string
+}
+
+const DEFAULT_WELCOME_MESSAGE: WelcomeMessage = {
+  id: 'make-room',
+  kicker: 'A gentle reminder',
+  firstLine: 'Make room',
+  secondLine: 'for',
+  emphasis: 'one thing.',
+  body: 'Good things grow when you give them your full attention.',
+}
+
+const WELCOME_MESSAGES: readonly WelcomeMessage[] = [
+  DEFAULT_WELCOME_MESSAGE,
+  {
+    id: 'one-step',
+    kicker: 'Hello there',
+    firstLine: 'One step',
+    secondLine: 'at a',
+    emphasis: 'time.',
+    body: 'Small, steady progress is still progress.',
+  },
+  {
+    id: 'begin-again',
+    kicker: 'A little encouragement',
+    firstLine: 'You can',
+    secondLine: 'begin',
+    emphasis: 'again.',
+    body: 'Every moment is a fresh place to start.',
+  },
+  {
+    id: 'rest-is-work',
+    kicker: 'Take a breath',
+    firstLine: 'Rest is',
+    secondLine: 'part of',
+    emphasis: 'the work.',
+    body: 'A pause can be the kindest way forward.',
+  },
+  {
+    id: 'your-own-pace',
+    kicker: 'Welcome back',
+    firstLine: 'Keep going',
+    secondLine: 'at your',
+    emphasis: 'own pace.',
+    body: 'You do not need to rush to make meaningful progress.',
+  },
+  {
+    id: 'small-step',
+    kicker: 'A note for today',
+    firstLine: 'The next',
+    secondLine: 'small step',
+    emphasis: 'is enough.',
+    body: 'You can move forward one gentle step at a time.',
+  },
+  {
+    id: 'slow-down',
+    kicker: 'A quiet thought',
+    firstLine: 'Give your',
+    secondLine: 'mind some',
+    emphasis: 'space.',
+    body: 'Clarity often arrives when you slow down.',
+  },
+  {
+    id: 'this-moment',
+    kicker: 'You are here',
+    firstLine: 'Breathe in',
+    secondLine: 'and',
+    emphasis: 'begin.',
+    body: 'There is no perfect time to start—only this one.',
+  },
+  {
+    id: 'practice',
+    kicker: 'A small reminder',
+    firstLine: 'Your focus',
+    secondLine: 'is a',
+    emphasis: 'practice.',
+    body: 'Return to what matters, one moment at a time.',
+  },
+  {
+    id: 'meaningful',
+    kicker: 'Make a little space',
+    firstLine: 'Let calm',
+    secondLine: 'lead the',
+    emphasis: 'way.',
+    body: 'Meaningful work can begin with a softer pace.',
+  },
+]
+
 const MODE_LABELS: Record<SessionMode, string> = {
   focus: 'Focus',
   short: 'Short break',
@@ -86,6 +181,46 @@ function getSessionDurationSeconds(mode: SessionMode, settings: TimerSettings): 
   }[mode]
   return minutes * 60
 }
+
+function selectWelcomeMessage(current?: WelcomeMessage): WelcomeMessage {
+  const candidates = current
+    ? WELCOME_MESSAGES.filter((message) => message.id !== current.id)
+    : WELCOME_MESSAGES
+  const index = Math.floor(Math.random() * candidates.length)
+  return candidates[index] ?? DEFAULT_WELCOME_MESSAGE
+}
+
+const WelcomeCard = memo(function WelcomeCard(): React.JSX.Element {
+  const [message, setMessage] = useState(() => selectWelcomeMessage())
+
+  useEffect(() => {
+    const interval = window.setInterval(
+      () => setMessage((current) => selectWelcomeMessage(current)),
+      60 * 60_000,
+    )
+    return () => window.clearInterval(interval)
+  }, [])
+
+  return (
+    <section className="welcome-card panel">
+      <div className="welcome-copy welcome-message" key={message.id}>
+        <span className="welcome-kicker">{message.kicker}</span>
+        <h1>
+          {message.firstLine}<br />
+          {message.secondLine} <em>{message.emphasis}</em>
+        </h1>
+        <p>{message.body}</p>
+      </div>
+      <div className="plant-art" aria-hidden="true">
+        <div className="plant-leaf leaf-a" /><div className="plant-leaf leaf-b" />
+        <div className="plant-leaf leaf-c" /><div className="plant-leaf leaf-d" />
+        <div className="plant-stem" /><div className="plant-pot" />
+      </div>
+      <span className="decor-sparkle sparkle-a">✳</span>
+      <span className="decor-sparkle sparkle-b">·</span>
+    </section>
+  )
+})
 
 function useAutoClearMessage(
   message: string,
@@ -743,20 +878,7 @@ function App(): React.JSX.Element {
         </section>
 
         <aside className="side-column">
-          <section className="welcome-card panel">
-            <div className="welcome-copy">
-              <span className="welcome-kicker">A gentle reminder</span>
-              <h1>Make room<br />for <em>one thing.</em></h1>
-              <p>Good things grow when you give them your full attention.</p>
-            </div>
-            <div className="plant-art" aria-hidden="true">
-              <div className="plant-leaf leaf-a" /><div className="plant-leaf leaf-b" />
-              <div className="plant-leaf leaf-c" /><div className="plant-leaf leaf-d" />
-              <div className="plant-stem" /><div className="plant-pot" />
-            </div>
-            <span className="decor-sparkle sparkle-a">✳</span>
-            <span className="decor-sparkle sparkle-b">·</span>
-          </section>
+          <WelcomeCard />
 
           <section className="music-card panel">
             <div className="music-heading">
