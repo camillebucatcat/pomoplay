@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeImage,
   shell,
   type IpcMainInvokeEvent,
 } from 'electron'
@@ -20,12 +21,18 @@ let timerSettings: TimerSettingsService
 let workItems: WorkItemsService
 
 function createWindow(): void {
+  const appIconPath = join(app.getAppPath(), 'build', 'icons', 'pomoplay.png')
+  const appIcon = nativeImage.createFromPath(appIconPath)
+  if (appIcon.isEmpty()) throw new Error(`Could not load app icon: ${appIconPath}`)
+  if (process.platform === 'darwin') app.dock?.setIcon(appIcon)
+
   mainWindow = new BrowserWindow({
     width: 1100,
     height: 900,
     minWidth: 350,
     minHeight: 700,
     title: 'PomoPlay',
+    icon: appIcon,
     backgroundColor: '#f8f6f1',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),

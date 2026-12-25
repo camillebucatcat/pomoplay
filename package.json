@@ -39,15 +39,19 @@
     },
     "files": [
       "out/**/*",
+      "build/icons/pomoplay.png",
       "package.json"
     ],
     "mac": {
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "icon": "build/icons/pomoplay.icns"
     },
     "win": {
+      "icon": "build/icons/pomoplay.ico",
       "target": "nsis"
     },
     "linux": {
+      "icon": "build/icons/pomoplay.png",
       "target": "AppImage",
       "category": "Utility"
     }
