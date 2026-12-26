@@ -55,6 +55,7 @@ interface BrowserTokens {
 interface PendingAuthorization {
   state: string
   verifier: string
+  redirectUri: string
 }
 
 function isBrowserTokens(value: unknown): value is BrowserTokens {
@@ -490,6 +491,8 @@ function randomUrlSafeString(byteLength: number): string {
   return bytesToBase64Url(bytes)
 }
 
+let loggedSpotifyRedirectUri: string | null = null
+
 function getSpotifyRedirectUri(): string {
   const configured = import.meta.env.VITE_SPOTIFY_REDIRECT_URI?.trim()
   const baseUrl = new URL(import.meta.env.BASE_URL, window.location.origin)
@@ -505,12 +508,17 @@ function getSpotifyRedirectUri(): string {
     })
   }
   if (
+    parsed.origin !== window.location.origin ||
     parsed.pathname !== callbackPath ||
     (window.location.protocol === 'https:' && parsed.protocol !== 'https:')
   ) {
     throw new Error(
       `The Spotify redirect URI must use HTTPS and end with ${callbackPath} on this deployment.`,
     )
+  }
+  if (import.meta.env.DEV && loggedSpotifyRedirectUri !== redirectUri) {
+    console.info('[Spotify OAuth] redirect_uri:', redirectUri)
+    loggedSpotifyRedirectUri = redirectUri
   }
   return redirectUri
 }
@@ -601,14 +609,14 @@ class BrowserSpotifyService implements SpotifyApi {
       new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))),
     )
     const state = randomUrlSafeString(24)
-    const pending: PendingAuthorization = { state, verifier }
-    writeStorage(sessionStorage, STORAGE_KEYS.spotifyAuth, JSON.stringify(pending))
     const redirectUri = getSpotifyRedirectUri()
+    const pending: PendingAuthorization = { state, verifier, redirectUri }
+    writeStorage(sessionStorage, STORAGE_KEYS.spotifyAuth, JSON.stringify(pending))
     const authorizationUrl = new URL(SPOTIFY_AUTH_URL)
     authorizationUrl.search = new URLSearchParams({
       client_id: clientId,
       response_type: 'code',
-      redirect_uri: redirectUri,
+      redirect_uri: pending.redirectUri,
       code_challenge_method: 'S256',
       code_challenge: challenge,
       state,
@@ -634,6 +642,18 @@ class BrowserSpotifyService implements SpotifyApi {
     if (!pending.state || !pending.verifier || pending.state !== returnedState) {
       throw new Error('This Spotify sign-in could not be verified. Return and try again.')
     }
+    if (
+      typeof pending.redirectUri !== 'string' ||
+      pending.redirectUri !== getSpotifyRedirectUri()
+    ) {
+      throw new Error(
+        'The Spotify callback URL changed during sign-in. Return to Pomora and connect again.',
+      )
+    }
+    const redirectUrl = new URL(pending.redirectUri)
+    if (callback.origin !== redirectUrl.origin || callback.pathname !== redirectUrl.pathname) {
+      throw new Error('Spotify returned to an unexpected callback URL. Please try again.')
+    }
     if (authError) {
       throw new Error(
         authError === 'access_denied'
@@ -652,7 +672,7 @@ class BrowserSpotifyService implements SpotifyApi {
         client_id: clientId,
         grant_type: 'authorization_code',
         code,
-        redirect_uri: getSpotifyRedirectUri(),
+        redirect_uri: pending.redirectUri,
         code_verifier: pending.verifier,
       }),
     })
