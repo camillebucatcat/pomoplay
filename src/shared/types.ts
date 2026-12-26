@@ -178,6 +178,43 @@ export interface AlarmSettingsApi {
   save(settings: AlarmSettings): Promise<AlarmSettings>
 }
 
+export type WebPushPermission =
+  | 'default'
+  | 'granted'
+  | 'denied'
+  | 'unsupported'
+
+export interface WebPushUser {
+  email: string | null
+  displayName: string | null
+}
+
+export interface WebPushStatus {
+  supported: boolean
+  permission: WebPushPermission
+  authConfigured: boolean
+  pushConfigured: boolean
+  subscribed: boolean
+  subscriptionCount: number
+  user: WebPushUser | null
+}
+
+export interface WebPushTimerSchedule {
+  sessionId: string
+  mode: 'focus' | 'short' | 'long'
+  dueAt: number
+}
+
+export interface WebPushApi {
+  getStatus(): Promise<WebPushStatus>
+  signIn(): void
+  signOut(): Promise<WebPushStatus>
+  setEnabled(enabled: boolean): Promise<WebPushStatus>
+  scheduleTimer(schedule: WebPushTimerSchedule): Promise<boolean>
+  cancelTimer(sessionId: string): Promise<void>
+  completeTimer(sessionId: string): Promise<void>
+}
+
 export interface SpotifyApi {
   getConnection(): Promise<SpotifyConnection>
   setClientId(clientId: string): Promise<void>

@@ -221,6 +221,8 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .settings-modal .alarm-enable-control { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 0; padding: 0 12px; border: 1px solid #e8e7df; border-radius: 10px; background: rgba(255,255,255,.75); color: #6e7468; }
 .alarm-enable-control > span { font-size: 12px; font-weight: 620; }
 .settings-modal .alarm-enable-control input[type="checkbox"] { flex: 0 0 auto; width: 16px; height: 16px; margin: 0; padding: 0; border: 0; border-radius: 4px; accent-color: #718067; }
+.web-push-account-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; color: #777d70; font-size: 12px; }
+.web-push-account-row > span { min-width: 0; overflow-wrap: anywhere; }
 .alarm-setting-field select { width: 100%; height: 40px; padding: 0 11px; border: 1px solid #e8e7df; border-radius: 10px; outline: none; background: #fff; color: #53594e; font-size: 11px; }
 .alarm-setting-field select:focus { border-color: #aab69e; box-shadow: 0 0 0 3px #eef1e9; }
 .alarm-volume-field { grid-column: 1 / -1; }

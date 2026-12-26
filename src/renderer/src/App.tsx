@@ -48,6 +48,7 @@ import type {
   SpotifyConnection,
   SpotifyProfile,
   SpotifyTrack,
+  WebPushStatus,
   WorkItemsSnapshot,
 } from '../../shared/types'
 
@@ -421,6 +422,18 @@ function App(): React.JSX.Element {
   const [savingAlarmSettings, setSavingAlarmSettings] = useState(false)
   const [alarmSettingsMessage, setAlarmSettingsMessage] = useState('')
   const [alarmSettingsError, setAlarmSettingsError] = useState('')
+  const [webPushStatus, setWebPushStatus] = useState<WebPushStatus>({
+    supported: false,
+    permission: 'unsupported',
+    authConfigured: false,
+    pushConfigured: false,
+    subscribed: false,
+    subscriptionCount: 0,
+    user: null,
+  })
+  const [webPushStatusReady, setWebPushStatusReady] = useState(false)
+  const [savingWebPushSettings, setSavingWebPushSettings] = useState(false)
+  const [webPushSettingsError, setWebPushSettingsError] = useState('')
   const [isPreviewingAlarm, setIsPreviewingAlarm] = useState(false)
   const [sessionDurationSeconds, setSessionDurationSeconds] = useState(
     DEFAULT_TIMER_SETTINGS.focusMinutes * 60,
@@ -480,6 +493,7 @@ function App(): React.JSX.Element {
     sessionDurationSeconds,
   })
   const timerDeadlineRef = useRef<number | null>(null)
+  const pushTimerSessionIdRef = useRef<string | null>(null)
   timerStateRef.current = {
     mode,
     isRunning,
@@ -525,6 +539,49 @@ function App(): React.JSX.Element {
       })
     return () => {
       active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!window.pomoplayWebApp) return
+    const url = new URL(window.location.href)
+    const hadAuthError = url.searchParams.get('authError') === 'sso'
+    if (hadAuthError) {
+      setWebPushSettingsError('SSO sign-in was cancelled or failed. Please try again.')
+      url.searchParams.delete('authError')
+      window.history.replaceState(null, '', url)
+    }
+    const webPush = window.webPush
+    if (!webPush) {
+      setWebPushStatusReady(true)
+      return
+    }
+
+    let active = true
+    const refreshSettings = () => {
+      void webPush.getStatus()
+        .then((status) => {
+          if (active) {
+            setWebPushStatus(status)
+            if (!hadAuthError) setWebPushSettingsError('')
+          }
+        })
+        .catch((cause: Error) => {
+          if (active) setWebPushSettingsError(cause.message)
+        })
+        .finally(() => {
+          if (active) setWebPushStatusReady(true)
+        })
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshSettings()
+    }
+
+    refreshSettings()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [])
 
@@ -676,6 +733,12 @@ function App(): React.JSX.Element {
       void alarmSoundService.play(alarmSettings.sound, alarmSettings.volume)
         .catch((cause: Error) => setError(cause.message))
     }
+    const pushSessionId = pushTimerSessionIdRef.current
+    pushTimerSessionIdRef.current = null
+    if (window.pomoplayWebApp && window.webPush && pushSessionId) {
+      void window.webPush.completeTimer(pushSessionId)
+        .catch((cause: Error) => setWebPushSettingsError(cause.message))
+    }
     if (mode === 'focus') {
       const nextCompletedSessions = completedSessions + 1
       setCompletedSessions(nextCompletedSessions)
@@ -725,7 +788,39 @@ function App(): React.JSX.Element {
     return `${minutes}:${seconds}`
   }, [secondsLeft])
 
+  const cancelPushTimer = async (clearSessionId: boolean): Promise<void> => {
+    const sessionId = pushTimerSessionIdRef.current
+    if (clearSessionId) pushTimerSessionIdRef.current = null
+    if (window.pomoplayWebApp && window.webPush && sessionId) {
+      try {
+        await window.webPush.cancelTimer(sessionId)
+      } catch (cause) {
+        setWebPushSettingsError(cause instanceof Error ? cause.message : String(cause))
+      }
+    }
+  }
+
+  const schedulePushTimer = (durationSeconds: number) => {
+    if (
+      !window.pomoplayWebApp ||
+      !window.webPush ||
+      !webPushStatus.subscribed ||
+      !window.isSecureContext ||
+      !window.crypto.randomUUID
+    ) {
+      return
+    }
+    const sessionId = pushTimerSessionIdRef.current ?? window.crypto.randomUUID()
+    pushTimerSessionIdRef.current = sessionId
+    void window.webPush.scheduleTimer({
+      sessionId,
+      mode,
+      dueAt: Date.now() + durationSeconds * 1000,
+    }).catch((cause: Error) => setWebPushSettingsError(cause.message))
+  }
+
   const changeMode = (nextMode: SessionMode) => {
+    void cancelPushTimer(true)
     const duration = getSessionDurationSeconds(nextMode, timerSettings)
     setMode(nextMode)
     setSessionDurationSeconds(duration)
@@ -736,6 +831,7 @@ function App(): React.JSX.Element {
   }
 
   const resetTimer = () => {
+    void cancelPushTimer(true)
     const duration = getSessionDurationSeconds(mode, timerSettings)
     setIsRunning(false)
     setSessionDurationSeconds(duration)
@@ -801,6 +897,55 @@ function App(): React.JSX.Element {
     if (enabled) {
       void alarmSoundService.prepare()
         .catch((cause: Error) => setError(cause.message))
+    }
+  }
+
+  const changeWebPushEnabled = async (enabled: boolean) => {
+    const webPush = window.webPush
+    if (!webPush) {
+      setWebPushSettingsError('Web Push is unavailable in this browser.')
+      return
+    }
+    setSavingWebPushSettings(true)
+    setWebPushSettingsError('')
+    try {
+      if (!enabled) await cancelPushTimer(true)
+      const status = await webPush.setEnabled(enabled)
+      setWebPushStatus(status)
+      if (enabled && status.subscribed && isRunning) {
+        schedulePushTimer(secondsLeft)
+      }
+    } catch (cause) {
+      setWebPushSettingsError(
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    } finally {
+      setSavingWebPushSettings(false)
+    }
+  }
+
+  const signInToWebPush = () => {
+    if (!window.webPush) {
+      setWebPushSettingsError('The push service is unavailable.')
+      return
+    }
+    window.webPush.signIn()
+  }
+
+  const signOutFromWebPush = async () => {
+    if (!window.webPush) return
+    setSavingWebPushSettings(true)
+    setWebPushSettingsError('')
+    try {
+      await cancelPushTimer(true)
+      const status = await window.webPush.signOut()
+      setWebPushStatus(status)
+    } catch (cause) {
+      setWebPushSettingsError(
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    } finally {
+      setSavingWebPushSettings(false)
     }
   }
 
@@ -1064,6 +1209,7 @@ function App(): React.JSX.Element {
               disabled={!settingsReady}
               onClick={() => {
                 if (isRunning) {
+                  void cancelPushTimer(false)
                   if (timerDeadlineRef.current !== null) {
                     setSecondsLeft(
                       Math.max(0, Math.ceil((timerDeadlineRef.current - Date.now()) / 1000)),
@@ -1073,14 +1219,18 @@ function App(): React.JSX.Element {
                   return
                 }
                 if (!settingsReady) return
+                const nextDuration =
+                  secondsLeft === 0
+                    ? getSessionDurationSeconds(mode, timerSettings)
+                    : secondsLeft
+                schedulePushTimer(nextDuration)
                 if (alarmSettings.enabled) {
                   void alarmSoundService.prepare()
                     .catch((cause: Error) => setError(cause.message))
                 }
                 if (secondsLeft === 0) {
-                  const duration = getSessionDurationSeconds(mode, timerSettings)
-                  setSessionDurationSeconds(duration)
-                  setSecondsLeft(duration)
+                  setSessionDurationSeconds(nextDuration)
+                  setSecondsLeft(nextDuration)
                 }
                 if (secondsLeft === totalSeconds || secondsLeft === 0) {
                   completionHandled.current = false
@@ -1523,6 +1673,94 @@ function App(): React.JSX.Element {
                 )}
               </form>
             </section>
+
+            {window.pomoplayWebApp && (
+              <section
+                className="alarm-settings-section"
+                aria-labelledby="web-push-title"
+              >
+                <h3 id="web-push-title">Push Notifications</h3>
+                <p className="timer-settings-caption">
+                  Receive Pomora timer alerts in this browser, including when the app is closed, where supported.
+                </p>
+                {webPushStatus.user ? (
+                  <div className="web-push-account-row">
+                    <span>
+                      Signed in as{' '}
+                      {webPushStatus.user.displayName ??
+                        webPushStatus.user.email ??
+                        'your SSO account'}
+                    </span>
+                    <button
+                      className="text-button"
+                      type="button"
+                      disabled={savingWebPushSettings}
+                      onClick={() => void signOutFromWebPush()}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                ) : webPushStatus.authConfigured ? (
+                  <button
+                    className="secondary-action-button alarm-preview-button"
+                    type="button"
+                    disabled={!webPushStatusReady || savingWebPushSettings}
+                    onClick={signInToWebPush}
+                  >
+                    Sign in with SSO
+                  </button>
+                ) : null}
+                <label className="alarm-enable-control" htmlFor="web-push-enabled">
+                  <span>Enable push notifications for this browser</span>
+                  <input
+                    id="web-push-enabled"
+                    type="checkbox"
+                    aria-describedby="web-push-status"
+                    checked={webPushStatus.subscribed}
+                    disabled={
+                      !webPushStatusReady ||
+                      savingWebPushSettings ||
+                      !window.webPush ||
+                      (!webPushStatus.subscribed &&
+                        (!webPushStatus.supported ||
+                          !webPushStatus.authConfigured ||
+                          !webPushStatus.pushConfigured ||
+                          !webPushStatus.user ||
+                          webPushStatus.permission === 'denied'))
+                    }
+                    onChange={(event) =>
+                      void changeWebPushEnabled(event.target.checked)
+                    }
+                  />
+                </label>
+                <p
+                  id="web-push-status"
+                  className="timer-settings-caption"
+                  role="status"
+                >
+                  {!webPushStatus.supported
+                    ? 'Push notifications are unavailable in this browser or page context. Use a supported browser over HTTPS.'
+                    : !webPushStatus.authConfigured
+                      ? 'SSO is not configured on the push server.'
+                      : !webPushStatus.user
+                        ? 'Sign in with SSO before enabling push notifications.'
+                        : !webPushStatus.pushConfigured
+                          ? 'Push delivery is not configured on the server yet.'
+                          : webPushStatus.permission === 'denied'
+                            ? 'Notifications are blocked. Allow them for Pomora in your browser settings, then return here.'
+                            : webPushStatus.subscribed
+                              ? `This browser is subscribed. ${webPushStatus.subscriptionCount} browser${webPushStatus.subscriptionCount === 1 ? '' : 's'} are registered for your account.`
+                              : webPushStatus.permission === 'default'
+                                ? 'Permission has not been requested. Enabling this setting will ask the browser.'
+                                : 'Permission is granted. Enable this setting to subscribe this browser.'}
+                </p>
+                {webPushSettingsError && (
+                  <p className="timer-settings-feedback timer-settings-error" role="alert">
+                    {webPushSettingsError}
+                  </p>
+                )}
+              </section>
+            )}
 
             <div className="settings-divider" />
             <section className="spotify-settings-section" aria-labelledby="spotify-settings-title">

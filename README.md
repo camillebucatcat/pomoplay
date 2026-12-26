@@ -52,11 +52,63 @@ Copy `.env.example` to `.env.local` if you want to override the default with `VI
 
 The web app uses Spotify Authorization Code with PKCE and performs token exchange and refresh directly in the browser without a client secret. Browser session tokens are kept in `sessionStorage` and cleared when the browser session ends or Spotify is disconnected. Unlike Electron's OS-keychain-backed storage, browser storage is accessible to scripts running on the app's origin; deploy only over HTTPS, protect the app against script injection, and do not use browser storage as a substitute for server-side secret storage.
 
-Build and preview the static web app with:
+### Web Push deployment
+
+Background push requires the self-hosted Node API and PostgreSQL backend. A static-only deployment (including the current Vercel static configuration) cannot run the durable timer dispatcher; use a continuously running Node host with PostgreSQL and serve the web app and `/api` from the same origin. The service worker, manifest, and icons are root-scoped, so deploy Pomora at the origin root. Use HTTPS in production. Push delivery may be delayed or suppressed when a device is offline, in power-saving mode, or the browser has been force-quit.
+
+Copy `.env.example` to `.env` for the backend and configure:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string. Use a private database and TLS where available. |
+| `WEB_ORIGIN` | Exact public web origin, e.g. `https://pomora.example` (no trailing slash). |
+| `OIDC_ISSUER_URL` | OIDC issuer URL from your identity provider. |
+| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Server-side OIDC client credentials; never use `VITE_` names for these. |
+| `OIDC_REDIRECT_URI` | Register this exact URL at the provider; defaults to `${WEB_ORIGIN}/api/auth/callback`. |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push VAPID key pair. The private key stays on the backend. |
+| `VAPID_SUBJECT` | Contact URI, typically `mailto:admin@your-domain.example`. |
+| `PUSH_SUBSCRIPTION_ENCRYPTION_KEY` | Base64-encoded 32-byte key used for AES-256-GCM encryption of stored subscription credentials. |
+| `PORT` | Backend listen port; defaults to `3000`. |
+| `TRUST_PROXY` | Optional comma-separated trusted proxy addresses when running behind a reverse proxy. |
+
+Generate fresh VAPID keys and the subscription-encryption key; keep all private values in the server's secret manager:
+
+```sh
+npx web-push generate-vapid-keys
+openssl rand -base64 32
+```
+
+Back up the subscription-encryption key securely; rotating it requires re-encrypting existing stored subscriptions before replacing the key.
+
+In the OIDC provider, register the redirect URI exactly as configured above. For local development, set `WEB_ORIGIN=http://127.0.0.1:5173` and use `http://127.0.0.1:5173/api/auth/callback`. The backend reads `.env`; Vite can continue to read `.env.local` for public `VITE_*` settings.
+
+Run local development with PostgreSQL and configured server variables in one terminal:
+
+```sh
+npm run api:dev
+```
+
+Then start the web app in a second terminal:
+
+```sh
+npm run web:dev
+```
+
+Build both the web app and API with:
+
+```sh
+npm run web:push:build
+```
+
+This writes the static client to `dist-web/` and the API to `dist-server/`. In production, set `NODE_ENV=production`, `WEB_ORIGIN` to the HTTPS origin, and start `npm run start` from the deployment directory containing both build outputs. Keep the process running so the database-backed dispatcher can deliver due notifications. Use an OIDC provider, private PostgreSQL instance, HTTPS reverse proxy, and secret storage appropriate for your deployment; never put OIDC, VAPID-private, or subscription-encryption secrets in frontend variables.
+
+### Static web build
+
+Build and preview the web client without the push backend with:
 
 ```sh
 npm run web:build
 npm run web:preview
 ```
 
-The production files are written to `dist-web/`. `vercel.json` configures the build output and rewrites `/callback` to the SPA entry. For Netlify, use `npm run web:build` as the build command, `dist-web` as the publish directory, and add the SPA rewrite `/* /index.html 200`.
+The production files are written to `dist-web/`. This is useful for previewing the client or deploying the non-push web app; it does not provide background push delivery by itself.
