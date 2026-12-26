@@ -41,3 +41,26 @@ Spotify authorization, token exchange, refresh, and API requests stay in Electro
 npm run build
 npm run package
 ```
+
+## Web app
+
+The browser app is a separate Vite entry that reuses the React dashboard and styles without loading Electron. Start it with:
+
+```sh
+npm run web:dev
+```
+
+Create a Spotify app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and add the exact web callback URL (`http://127.0.0.1:5173/callback` for local development). For a deployed site, add `https://your-domain.example/callback` and configure the same URL as `VITE_SPOTIFY_REDIRECT_URI`.
+
+Copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID`. The client ID is public OAuth configuration; never put a client secret in a `VITE_*` variable or in this app. The redirect URI defaults to the current origin plus `/callback` when `VITE_SPOTIFY_REDIRECT_URI` is unset. You can also enter a client ID in PomoPlay's settings; it is saved in this browser.
+
+The web app uses Spotify Authorization Code with PKCE and performs token exchange and refresh directly in the browser without a client secret. Browser session tokens are kept in `sessionStorage` and cleared when the browser session ends or Spotify is disconnected. Unlike Electron's OS-keychain-backed storage, browser storage is accessible to scripts running on the app's origin; deploy only over HTTPS, protect the app against script injection, and do not use browser storage as a substitute for server-side secret storage.
+
+Build and preview the static web app with:
+
+```sh
+npm run web:build
+npm run web:preview
+```
+
+The production files are written to `dist-web/`. `vercel.json` configures the build output and rewrites `/callback` to the SPA entry. For Netlify, use `npm run web:build` as the build command, `dist-web` as the publish directory, and add the SPA rewrite `/* /index.html 200`.

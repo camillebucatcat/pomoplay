@@ -347,14 +347,14 @@ const WelcomeCard = memo(function WelcomeCard(): React.JSX.Element {
 
   return (
     <section className="welcome-card panel">
-      <div className="welcome-copy welcome-message" key={message.id}>
+      <div className="welcome-copy welcome-message" key={`${message.id}-copy`}>
         <span className="welcome-kicker">{message.kicker}</span>
         <h1>
           {message.firstLine} {message.secondLine} <em>{message.emphasis}</em>
         </h1>
         <p>{message.body}</p>
       </div>
-      <WelcomeIllustration key={message.id} kind={message.artwork} />
+      <WelcomeIllustration key={`${message.id}-artwork`} kind={message.artwork} />
       <span className="decor-sparkle sparkle-a">✳</span>
       <span className="decor-sparkle sparkle-b">·</span>
     </section>
@@ -440,6 +440,9 @@ function App(): React.JSX.Element {
   const completionHandled = useRef(false)
   const [connection, setConnection] = useState<SpotifyConnection | null>(null)
   const [clientId, setClientId] = useState('')
+  const [spotifyRedirectUri, setSpotifyRedirectUri] = useState(
+    'http://127.0.0.1:8888/callback',
+  )
   const [track, setTrack] = useState<SpotifyTrack | null>(null)
   const [playlistSource, setPlaylistSource] = useState<'mine' | 'featured'>('featured')
   const [myPlaylists, setMyPlaylists] = useState<SpotifyPlaylist[]>([])
@@ -480,6 +483,7 @@ function App(): React.JSX.Element {
     secondsLeft,
     sessionDurationSeconds,
   })
+  const timerDeadlineRef = useRef<number | null>(null)
   timerStateRef.current = {
     mode,
     isRunning,
@@ -544,6 +548,7 @@ function App(): React.JSX.Element {
       .then((status) => {
         setConnection(status)
         if (status.clientId) setClientId(status.clientId)
+        if (status.redirectUri) setSpotifyRedirectUri(status.redirectUri)
       })
       .catch((cause: Error) => setError(cause.message))
   }, [])
@@ -650,10 +655,19 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     if (!isRunning) return
-    const timer = window.setInterval(() => {
-      setSecondsLeft((remaining) => Math.max(0, remaining - 1))
-    }, 1000)
-    return () => window.clearInterval(timer)
+    const deadline = Date.now() + secondsLeft * 1000
+    timerDeadlineRef.current = deadline
+    const updateRemaining = () => {
+      setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
+    }
+    updateRemaining()
+    const timer = window.setInterval(updateRemaining, 1000)
+    document.addEventListener('visibilitychange', updateRemaining)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', updateRemaining)
+      if (timerDeadlineRef.current === deadline) timerDeadlineRef.current = null
+    }
   }, [isRunning, mode])
 
   useEffect(() => {
@@ -963,6 +977,15 @@ function App(): React.JSX.Element {
       .toLocaleLowerCase()
       .includes(normalizedPlaylistSearch),
   )
+  const workItemsPanel = (
+    <WorkItemsPanel
+      data={workItemsData}
+      loading={workItemsLoading}
+      lockedTaskId={activeTaskId}
+      onDataChange={setWorkItemsData}
+      onError={setError}
+    />
+  )
 
   return (
     <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7" data-mode={mode}>
@@ -1065,6 +1088,11 @@ function App(): React.JSX.Element {
               disabled={!settingsReady}
               onClick={() => {
                 if (isRunning) {
+                  if (timerDeadlineRef.current !== null) {
+                    setSecondsLeft(
+                      Math.max(0, Math.ceil((timerDeadlineRef.current - Date.now()) / 1000)),
+                    )
+                  }
                   setIsRunning(false)
                   return
                 }
@@ -1315,13 +1343,7 @@ function App(): React.JSX.Element {
           </div>
         </aside>
 
-        <WorkItemsPanel
-          data={workItemsData}
-          loading={workItemsLoading}
-          lockedTaskId={activeTaskId}
-          onDataChange={setWorkItemsData}
-          onError={setError}
-        />
+        {workItemsPanel}
       </section>
 
       <footer className="page-footer mx-auto w-full max-w-5xl">
@@ -1523,7 +1545,7 @@ function App(): React.JSX.Element {
               />
               <div className="redirect-note">
                 <span className="redirect-check"><Check size={12} /></span>
-                <p>Set your app’s redirect URI to <code>http://127.0.0.1:8888/callback</code> in Spotify’s dashboard.</p>
+                <p>Set your app’s redirect URI to <code>{spotifyRedirectUri}</code> in Spotify’s dashboard.</p>
               </div>
               <button className="save-settings-button" disabled={busy || !clientId.trim()} onClick={() => void saveClientId()}>
                 {busy ? 'Saving…' : 'Save client ID'}

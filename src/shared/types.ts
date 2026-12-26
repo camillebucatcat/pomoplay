@@ -6,6 +6,7 @@ export interface SpotifyConnection {
   connected: boolean
   configured: boolean
   clientId?: string
+  redirectUri?: string
   profile?: SpotifyProfile
 }
 

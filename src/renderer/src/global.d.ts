@@ -8,6 +8,7 @@ import type {
 declare global {
   interface Window {
     alarmSettings: AlarmSettingsApi
+    pomoplayWebApp?: boolean
     spotify: SpotifyApi
     workItems: WorkItemsApi
     timerSettings: TimerSettingsApi

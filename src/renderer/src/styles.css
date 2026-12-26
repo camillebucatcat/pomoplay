@@ -482,9 +482,61 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 }
 .session-seed { transition: background-color .55s ease; }
 
+.callback-shell {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 2% 5%, rgba(233, 227, 208, .38), transparent 34%),
+    radial-gradient(ellipse at 97% 88%, rgba(219, 228, 211, .42), transparent 40%),
+    #f8f6f1;
+}
+.callback-card {
+  width: min(100%, 410px);
+  padding: 34px 30px 30px;
+  border-radius: 24px;
+  text-align: center;
+  animation: welcome-message-enter .35s ease both;
+}
+.callback-status {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  margin: 28px auto 16px;
+  border: 1px solid #e8e9e1;
+  border-radius: 16px;
+  background: #f2f3ed;
+  color: #6b7a62;
+  font-size: 22px;
+  font-weight: 650;
+  transition: border-color .25s ease, background .25s ease, color .25s ease;
+}
+.callback-status-success { border-color: #dce5d5; background: #f1f5ed; color: #65765a; }
+.callback-status-error { border-color: #ead8cf; background: #fff5f0; color: #9a6252; }
+.callback-card h1 { margin: 0 0 9px; color: #50564b; font-size: 21px; font-weight: 590; letter-spacing: -.5px; }
+.callback-card > p { margin: 0; color: #929489; font-size: 13px; line-height: 1.65; }
+.callback-return-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 21px;
+  padding: 0 17px;
+  border-radius: 11px;
+  background: #6b7a62;
+  color: white;
+  font-size: 12px;
+  font-weight: 620;
+  text-decoration: none;
+}
+.callback-return-button:hover { background: #5b6d52; }
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell::before, .app-shell::after, .app-shell .panel, .ring-progress {
     transition-duration: .01ms;
   }
-  .welcome-message, .welcome-artwork { animation: none; }
+  .welcome-message, .welcome-artwork, .callback-card { animation: none; }
+  .callback-status { transition-duration: .01ms; }
 }

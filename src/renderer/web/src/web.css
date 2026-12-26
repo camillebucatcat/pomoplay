@@ -1,0 +1,30 @@
+@import "../../src/styles.css";
+@source "../../src";
+
+html.web-app .workspace {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  align-items: stretch;
+}
+
+html.web-app .workspace > * {
+  min-width: 0;
+}
+
+html.web-app .workspace > .welcome-card {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 1024px) {
+  html.web-app .workspace {
+    grid-template-columns: minmax(0, 1.13fr) minmax(0, 0.87fr);
+  }
+
+  html.web-app .side-column {
+    contain: size;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
