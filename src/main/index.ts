@@ -64,10 +64,23 @@ function registerSpotifyHandlers(): void {
   handleAppIpc('spotify:cancel-connect', () => spotify.cancelConnect())
   handleAppIpc('spotify:disconnect', () => spotify.disconnect())
   handleAppIpc('spotify:get-current-track', () => spotify.getCurrentTrack())
+  handleAppIpc('spotify:get-my-playlists', () => spotify.getMyPlaylists())
+  handleAppIpc('spotify:play-playlist', (playlistUri) => {
+    if (typeof playlistUri !== 'string') {
+      throw new Error('Choose a valid Spotify playlist.')
+    }
+    return spotify.playPlaylist(playlistUri)
+  })
   handleAppIpc('spotify:play', () => spotify.play())
   handleAppIpc('spotify:pause', () => spotify.pause())
   handleAppIpc('spotify:next', () => spotify.next())
   handleAppIpc('spotify:previous', () => spotify.previous())
+  handleAppIpc('spotify:set-volume', (volumePercent) => {
+    if (typeof volumePercent !== 'number') {
+      throw new Error('Choose a volume between 0 and 100.')
+    }
+    return spotify.setVolume(volumePercent)
+  })
 }
 
 function registerWorkItemsHandlers(): void {

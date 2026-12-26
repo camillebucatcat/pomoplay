@@ -13,10 +13,15 @@ const spotify: SpotifyApi = {
   cancelConnect: () => ipcRenderer.invoke('spotify:cancel-connect'),
   disconnect: () => ipcRenderer.invoke('spotify:disconnect'),
   getCurrentTrack: () => ipcRenderer.invoke('spotify:get-current-track'),
+  getMyPlaylists: () => ipcRenderer.invoke('spotify:get-my-playlists'),
+  playPlaylist: (playlistUri) =>
+    ipcRenderer.invoke('spotify:play-playlist', playlistUri),
   play: () => ipcRenderer.invoke('spotify:play'),
   pause: () => ipcRenderer.invoke('spotify:pause'),
   next: () => ipcRenderer.invoke('spotify:next'),
   previous: () => ipcRenderer.invoke('spotify:previous'),
+  setVolume: (volumePercent) =>
+    ipcRenderer.invoke('spotify:set-volume', volumePercent),
 }
 
 contextBridge.exposeInMainWorld('spotify', spotify)

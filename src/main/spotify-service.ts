@@ -3,7 +3,12 @@ import { createServer, type Server } from 'node:http'
 import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { safeStorage } from 'electron'
-import type { SpotifyProfile, SpotifyTrack } from '../shared/types'
+import type {
+  SpotifyPlaylist,
+  SpotifyPlaylistsPage,
+  SpotifyProfile,
+  SpotifyTrack,
+} from '../shared/types'
 
 interface TokenSet {
   accessToken: string
@@ -17,6 +22,9 @@ interface SpotifyUser {
 
 interface SpotifyPlayback {
   is_playing: boolean
+  device?: {
+    volume_percent: number | null
+  }
   item: {
     name: string
     artists: Array<{ name: string }>
@@ -35,6 +43,8 @@ const SCOPES = [
   'user-read-playback-state',
   'user-read-currently-playing',
   'user-modify-playback-state',
+  'playlist-read-private',
+  'playlist-read-collaborative',
 ].join(' ')
 const CALLBACK_TIMEOUT_MS = 5 * 60 * 1000
 
@@ -210,11 +220,56 @@ export class SpotifyService {
         album: playback.item.album.name,
         artworkUrl: playback.item.album.images?.[0]?.url,
         isPlaying: playback.is_playing,
+        ...(typeof playback.device?.volume_percent === 'number'
+          ? { volumePercent: playback.device.volume_percent }
+          : {}),
       }
     } catch (error) {
       if (isNoPlayback(error)) return null
       throw error
     }
+  }
+
+  async getMyPlaylists(): Promise<SpotifyPlaylist[]> {
+    const playlists: SpotifyPlaylist[] = []
+    let offset = 0
+
+    try {
+      while (true) {
+        const page = await this.request<SpotifyPlaylistsPage>(
+          `/me/playlists?limit=50&offset=${offset}`,
+        )
+        playlists.push(
+          ...page.items.map((playlist) => ({
+            id: playlist.id,
+            uri: playlist.uri,
+            name: playlist.name,
+            description: playlist.description ?? '',
+            artworkUrl: playlist.images?.[0]?.url,
+          })),
+        )
+        offset += page.items.length
+        if (page.items.length === 0 || offset >= page.total) break
+      }
+    } catch (error) {
+      if (error instanceof SpotifyHttpError && error.status === 403) {
+        throw new Error(
+          'Spotify denied playlist access. Disconnect and reconnect to grant playlist permissions.',
+        )
+      }
+      throw error
+    }
+
+    return playlists
+  }
+
+  async playPlaylist(playlistUri: string): Promise<void> {
+    if (!/^spotify:playlist:[A-Za-z0-9]{22}$/.test(playlistUri)) {
+      throw new Error('Choose a valid Spotify playlist.')
+    }
+    await this.playerCommand('PUT', '/me/player/play', {
+      context_uri: playlistUri,
+    })
   }
 
   async play(): Promise<void> {
@@ -233,9 +288,39 @@ export class SpotifyService {
     await this.playerCommand('POST', '/me/player/previous')
   }
 
-  private async playerCommand(method: 'PUT' | 'POST', path: string): Promise<void> {
+  async setVolume(volumePercent: number): Promise<void> {
+    if (
+      !Number.isInteger(volumePercent) ||
+      volumePercent < 0 ||
+      volumePercent > 100
+    ) {
+      throw new Error('Choose a volume between 0 and 100.')
+    }
+    await this.playerCommand(
+      'PUT',
+      `/me/player/volume?volume_percent=${volumePercent}`,
+    )
+  }
+
+  private async playerCommand(
+    method: 'PUT' | 'POST',
+    path: string,
+    body?: Record<string, string>,
+  ): Promise<void> {
     try {
-      await this.request(path, { method }, 'none')
+      await this.request(
+        path,
+        {
+          method,
+          ...(body
+            ? {
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+              }
+            : {}),
+        },
+        'none',
+      )
     } catch (error) {
       if (error instanceof SpotifyHttpError && error.status === 403) {
         if (error.message.toLowerCase().includes('premium')) {

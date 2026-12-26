@@ -64,7 +64,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .settings-trigger { height: 34px; width: 34px; border-radius: 11px; border: 1px solid #eae8df; background: rgba(255,255,255,.5); }
 .workspace { flex: 1; align-content: center; padding-top: 37px; padding-bottom: 30px; }
 .panel { border: 1px solid rgba(230, 228, 219, .82); background: rgba(255,255,255,.72); box-shadow: 0 12px 40px rgba(56, 61, 48, .035); transition: background .55s ease, border-color .55s ease, box-shadow .55s ease; }
-.timer-card { min-height: 579px; border-radius: 25px; padding: 28px 32px 22px; display: flex; flex-direction: column; align-items: center; }
+.timer-card { align-self: start; min-height: 650px; border-radius: 25px; padding: 28px 32px 22px; display: flex; flex-direction: column; align-items: center; }
 .timer-card-top { width: 100%; display: flex; align-items: center; justify-content: space-between; }
 .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 730; letter-spacing: 1.35px; color: #9a9d92; }
 .status-dot { height: 7px; width: 7px; border-radius: 50%; background: #a9b393; box-shadow: 0 0 0 3px #eff1e9; }
@@ -104,7 +104,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .session-seed { width: 6px; height: 6px; border-radius: 50%; background: #e8e9e1; }
 .session-seed.done { background: #9ba989; }
 .session-count-label { color: #9a9d94; font-size: 12px; margin-left: 4px; }
-.side-column { display: flex; flex-direction: column; gap: 15px; }
+.side-column { align-self: start; display: flex; flex-direction: column; gap: 15px; }
 .welcome-card { min-height: 216px; border-radius: 23px; padding: 25px 24px; position: relative; overflow: hidden; background: linear-gradient(122deg, #f1f0e9 0%, #f5f2e9 62%, #efeee5 100%); }
 .welcome-copy { position: relative; z-index: 1; }
 .welcome-message { animation: welcome-message-enter .45s ease both; }
@@ -152,6 +152,35 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .playback-button { display: grid; place-items: center; padding: 5px; border: 0; background: transparent; color: #858b7d; }
 .playback-button:hover { color: #53614c; }
 .playback-hint { color: #a0a197; font-size: 12px; }
+.spotify-volume-control { display: flex; align-items: center; gap: 8px; margin: 10px 1px 0; color: #92978a; }
+.spotify-volume-control input { min-width: 0; flex: 1; height: 18px; margin: 0; accent-color: #718068; }
+.spotify-volume-control output { min-width: 32px; color: #92978a; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.playlist-picker { margin-top: 17px; }
+.playlist-source-tabs { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #f3f4ef; }
+.playlist-source-tab { min-width: 0; flex: 1; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: #92968b; font-size: 12px; transition: background .16s, color .16s, box-shadow .16s; }
+.playlist-source-tab:hover { color: #5f6c56; }
+.playlist-source-tab.active { background: white; color: #5e6b55; font-weight: 630; box-shadow: 0 1px 4px rgba(58, 67, 52, .08); }
+.playlist-search { display: flex; align-items: center; gap: 7px; height: 34px; margin-top: 9px; padding: 0 9px; border: 1px solid #eeede6; border-radius: 9px; background: rgba(255,255,255,.7); color: #9a9d92; }
+.playlist-search:focus-within { border-color: #cdd5c4; box-shadow: 0 0 0 2px #f0f2ec; }
+.playlist-search input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: #62685c; font-size: 12px; }
+.playlist-search input::placeholder { color: #aaaca3; }
+.playlist-search input:focus { box-shadow: none; }
+.playlist-grid { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 7px; max-height: 223px; overflow-y: auto; margin-top: 9px; padding: 1px 2px 2px 1px; scrollbar-width: thin; }
+.playlist-card { display: flex; min-width: 0; min-height: 58px; align-items: center; gap: 8px; padding: 6px; border: 1px solid #eeede6; border-radius: 10px; background: rgba(255,255,255,.72); color: #656b60; text-align: left; transition: transform .16s, border-color .16s, background .16s, box-shadow .16s; }
+.playlist-card:hover:not(:disabled) { transform: translateY(-1px); border-color: #d7ddce; background: #fff; box-shadow: 0 3px 9px rgba(56, 61, 48, .06); }
+.playlist-card.selected { border-color: #aebba1; background: #f3f6ef; box-shadow: 0 0 0 1px rgba(142, 160, 127, .12); }
+.playlist-card:disabled { cursor: progress; }
+.playlist-artwork { width: 42px; height: 42px; flex: 0 0 auto; border-radius: 7px; object-fit: cover; background: #eceee7; }
+.playlist-artwork-empty { display: grid; place-items: center; color: #89937e; }
+.playlist-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
+.playlist-copy strong, .playlist-copy > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
+.playlist-copy strong { color: #60675b; font-size: 12px; font-weight: 620; line-height: 1.25; -webkit-line-clamp: 2; }
+.playlist-copy > span { color: #9b9d93; font-size: 12px; line-height: 1.3; -webkit-line-clamp: 1; }
+.playlist-state { display: flex; min-height: 56px; align-items: center; justify-content: center; gap: 8px; padding: 10px 4px; color: #999b91; font-size: 12px; line-height: 1.5; text-align: center; }
+.playlist-state-error { flex-direction: column; color: #9a6252; }
+.playlist-state-error button { border: 0; background: transparent; color: #68785e; font-size: 12px; font-weight: 620; }
+.playlist-state-error button:hover { color: #4f6147; text-decoration: underline; }
+.spotify-attribution { margin: 12px 0 0; color: #a4a69c; font-size: 12px; text-align: center; }
 .tip-card { display: flex; align-items: flex-start; gap: 10px; padding: 3px 4px; }
 .tip-icon { color: #aaa58f; padding-top: 1px; }
 .tip-card p { margin: 0; color: #9a9c92; font-size: 12px; line-height: 1.7; }
