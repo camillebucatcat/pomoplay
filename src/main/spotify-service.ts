@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { safeStorage } from 'electron'
+import { app, safeStorage } from 'electron'
 import type {
   SpotifyPlaylist,
   SpotifyPlaylistsPage,
@@ -47,6 +47,13 @@ const SCOPES = [
   'playlist-read-collaborative',
 ].join(' ')
 const CALLBACK_TIMEOUT_MS = 5 * 60 * 1000
+const callbackPageHeaders = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'Content-Security-Policy':
+    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+  'X-Content-Type-Options': 'nosniff',
+}
 
 export class SpotifyService {
   private readonly tokenPath: string
@@ -56,7 +63,7 @@ export class SpotifyService {
   private refreshPromise: Promise<void> | null = null
   private activeAuth: {
     server: Server
-    resolve: (value: { code: string }) => void
+    resolve: (value: { code: string; response: ServerResponse }) => void
     reject: (error: Error) => void
   } | null = null
 
@@ -146,7 +153,10 @@ export class SpotifyService {
     const verifier = randomBytes(32).toString('base64url')
     const challenge = createHash('sha256').update(verifier).digest('base64url')
     const state = randomBytes(24).toString('base64url')
-    const { server, redirectUri } = await this.startCallbackServer(state)
+    const appIcon = await readFile(join(app.getAppPath(), 'build', 'icons', 'pomoplay.png'))
+    const appIconDataUrl = `data:image/png;base64,${appIcon.toString('base64')}`
+    const { server, redirectUri } = await this.startCallbackServer(state, appIconDataUrl)
+    let callbackResponse: ServerResponse | null = null
 
     try {
       const authorizationUrl = new URL(AUTH_ENDPOINT)
@@ -159,7 +169,11 @@ export class SpotifyService {
         state,
         scope: SCOPES,
       }).toString()
-      const { code } = await this.waitForAuthorization(server, authorizationUrl.toString())
+      const { code, response: browserResponse } = await this.waitForAuthorization(
+        server,
+        authorizationUrl.toString(),
+      )
+      callbackResponse = browserResponse
       const response = await fetch(TOKEN_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -190,11 +204,15 @@ export class SpotifyService {
 
       try {
         const user = await this.request<SpotifyUser>('/me')
+        this.finishCallbackPage(browserResponse, 'success')
         return { displayName: user.display_name || 'Spotify listener' }
       } catch (error) {
         await this.clearSession()
         throw error
       }
+    } catch (error) {
+      if (callbackResponse) this.finishCallbackPage(callbackResponse, 'error')
+      throw error
     } finally {
       this.closeAuthServer()
     }
@@ -447,6 +465,7 @@ export class SpotifyService {
 
   private startCallbackServer(
     expectedState: string,
+    appIconDataUrl: string,
   ): Promise<{ server: Server; redirectUri: string }> {
     return new Promise((resolve, reject) => {
       const server = createServer((request, response) => {
@@ -457,20 +476,46 @@ export class SpotifyService {
         }
         const returnedState = requestUrl.searchParams.get('state')
         if (returnedState !== expectedState) {
-          response.writeHead(400).end('Authorization state did not match. Return to PomoPlay.')
+          response
+            .writeHead(400, callbackPageHeaders)
+            .end(
+              renderCallbackErrorPage(
+                appIconDataUrl,
+                'This sign-in link could not be verified. Return to PomoPlay and try again.',
+              ),
+            )
           return
         }
         const error = requestUrl.searchParams.get('error')
         const code = requestUrl.searchParams.get('code')
         if (error || !code) {
-          response.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' })
-            .end('<p>Spotify authorization was not completed. You can close this tab.</p>')
+          response
+            .writeHead(400, callbackPageHeaders)
+            .end(
+              renderCallbackErrorPage(
+                appIconDataUrl,
+                error === 'access_denied'
+                  ? 'Spotify sign-in was cancelled. Return to PomoPlay to try again.'
+                  : 'Spotify could not complete sign-in. Return to PomoPlay and try again.',
+              ),
+            )
           this.activeAuth?.reject(new Error(error ?? 'Spotify did not return an authorization code.'))
           return
         }
-        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-          .end('<p>Spotify connected. You can return to PomoPlay.</p>')
-        this.activeAuth?.resolve({ code })
+        if (!this.activeAuth) {
+          response
+            .writeHead(400, callbackPageHeaders)
+            .end(
+              renderCallbackErrorPage(
+                appIconDataUrl,
+                'This sign-in session has expired. Return to PomoPlay and try again.',
+              ),
+            )
+          return
+        }
+        response.writeHead(200, callbackPageHeaders)
+        response.write(renderCallbackConnectingPage(appIconDataUrl))
+        this.activeAuth.resolve({ code, response })
       })
 
       server.once('error', reject)
@@ -492,7 +537,7 @@ export class SpotifyService {
   private waitForAuthorization(
     server: Server,
     authorizationUrl: string,
-  ): Promise<{ code: string }> {
+  ): Promise<{ code: string; response: ServerResponse }> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error('Spotify sign-in timed out. Please try again.'))
@@ -525,6 +570,158 @@ export class SpotifyService {
     this.activeAuth = null
     active?.server.close()
   }
+
+  private finishCallbackPage(
+    response: ServerResponse,
+    state: 'success' | 'error',
+  ): void {
+    if (response.destroyed || response.writableEnded) return
+    response.end(`
+      <script>
+        const state = '${state}';
+        const success = state === 'success';
+        document.body.dataset.state = state;
+        document.title = success ? 'Spotify connected · PomoPlay' : 'Spotify connection · PomoPlay';
+        document.getElementById('callback-title').textContent = success
+          ? 'Spotify connected successfully!'
+          : 'Spotify couldn’t connect';
+        document.getElementById('callback-message').textContent = success
+          ? 'Your Spotify account is ready. You can return to PomoPlay.'
+          : 'Return to PomoPlay to review the error and try again.';
+        document.getElementById('return-button').hidden = false;
+      </script>
+      </body>
+      </html>
+    `)
+  }
+}
+
+function renderCallbackConnectingPage(appIconDataUrl: string): string {
+  return `<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Connecting to Spotify · PomoPlay</title>
+        <style>
+          :root {
+            color: #353a32;
+            background: #f8f6f1;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-synthesis: none;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+          }
+          * { box-sizing: border-box; }
+          body {
+            min-width: 320px;
+            min-height: 100vh;
+            margin: 0;
+            background:
+              radial-gradient(ellipse at 2% 5%, rgba(233, 227, 208, .38), transparent 34%),
+              radial-gradient(ellipse at 97% 88%, rgba(219, 228, 211, .42), transparent 40%),
+              #f8f6f1;
+          }
+          .callback-shell { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
+          .callback-card {
+            width: min(100%, 410px);
+            padding: 34px 30px 30px;
+            border: 1px solid rgba(230, 228, 219, .9);
+            border-radius: 24px;
+            background: rgba(255, 255, 255, .82);
+            box-shadow: 0 16px 52px rgba(56, 61, 48, .08);
+            text-align: center;
+            animation: arrive .35s ease both;
+          }
+          .brand { display: inline-flex; align-items: center; gap: 10px; color: #353a32; text-decoration: none; }
+          .brand img { width: 42px; height: 42px; border-radius: 12px; object-fit: contain; }
+          .brand-name { font-size: 19px; font-weight: 690; letter-spacing: -.8px; }
+          .brand-name span { color: #87917a; font-weight: 470; }
+          .status-icon {
+            display: grid;
+            width: 48px;
+            height: 48px;
+            place-items: center;
+            margin: 28px auto 16px;
+            border: 1px solid #e8e9e1;
+            border-radius: 16px;
+            background: #f2f3ed;
+            color: #6b7a62;
+            transition: border-color .25s ease, background .25s ease, color .25s ease;
+          }
+          .spinner { width: 20px; height: 20px; border: 2px solid #dfe4d8; border-top-color: #718067; border-radius: 50%; animation: spin .8s linear infinite; }
+          .status-success, .status-error { display: none; font-size: 21px; font-weight: 650; }
+          body[data-state="success"] .status-success, body[data-state="error"] .status-error { animation: status-enter .25s ease both; }
+          body[data-state="success"] .status-icon { border-color: #dce5d5; background: #f1f5ed; color: #65765a; }
+          body[data-state="success"] .spinner, body[data-state="error"] .spinner { display: none; }
+          body[data-state="success"] .status-success, body[data-state="error"] .status-error { display: block; }
+          body[data-state="error"] .status-icon { border-color: #ead8cf; background: #fff5f0; color: #9a6252; }
+          h1 { margin: 0 0 9px; color: #50564b; font-size: 21px; font-weight: 590; letter-spacing: -.5px; }
+          p { margin: 0; color: #929489; font-size: 13px; line-height: 1.65; }
+          .return-button {
+            min-height: 40px;
+            margin-top: 21px;
+            padding: 0 17px;
+            border: 0;
+            border-radius: 11px;
+            background: #6b7a62;
+            color: white;
+            font: inherit;
+            font-size: 12px;
+            font-weight: 620;
+            cursor: pointer;
+          }
+          .return-button:hover { background: #5b6d52; }
+          .return-button[hidden] { display: none; }
+          @keyframes spin { to { transform: rotate(360deg); } }
+          @keyframes status-enter { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: scale(1); } }
+          @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+          @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
+        </style>
+      </head>
+      <body data-state="connecting">
+        <main class="callback-shell">
+          <section class="callback-card" aria-live="polite">
+            <a class="brand" aria-label="PomoPlay">
+              <img src="${appIconDataUrl}" alt="">
+              <span class="brand-name">pomo<span>play</span></span>
+            </a>
+            <div class="status-icon" aria-hidden="true">
+              <span class="spinner"></span>
+              <span class="status-success">✓</span>
+              <span class="status-error">!</span>
+            </div>
+            <h1 id="callback-title">Connecting to Spotify...</h1>
+            <p id="callback-message">Please wait while PomoPlay completes the secure sign-in.</p>
+            <button id="return-button" class="return-button" type="button" hidden>
+              Return to PomoPlay
+            </button>
+          </section>
+        </main>
+        <script>
+          document.getElementById('return-button').addEventListener('click', () => {
+            window.close();
+            document.getElementById('callback-message').textContent =
+              'Switch back to the PomoPlay app window.';
+          });
+        </script>
+  `
+}
+
+function renderCallbackErrorPage(appIconDataUrl: string, message: string): string {
+  const page = renderCallbackConnectingPage(appIconDataUrl)
+  return `${page}
+    <script>
+      document.body.dataset.state = 'error';
+      document.title = 'Spotify connection · PomoPlay';
+      document.getElementById('callback-title').textContent = 'Spotify sign-in wasn’t completed';
+      document.getElementById('callback-message').textContent = ${JSON.stringify(message)};
+      document.getElementById('return-button').hidden = false;
+    </script>
+    </body>
+    </html>
+  `
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {

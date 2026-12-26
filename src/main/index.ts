@@ -60,7 +60,17 @@ function registerSpotifyHandlers(): void {
     if (typeof clientId !== 'string') throw new Error('Invalid Spotify client ID.')
     return spotify.setClientId(clientId)
   })
-  handleAppIpc('spotify:connect', () => spotify.connect())
+  handleAppIpc('spotify:connect', async () => {
+    try {
+      return await spotify.connect()
+    } finally {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore()
+        mainWindow.show()
+        mainWindow.focus()
+      }
+    }
+  })
   handleAppIpc('spotify:cancel-connect', () => spotify.cancelConnect())
   handleAppIpc('spotify:disconnect', () => spotify.disconnect())
   handleAppIpc('spotify:get-current-track', () => spotify.getCurrentTrack())
