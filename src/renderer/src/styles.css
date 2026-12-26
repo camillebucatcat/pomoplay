@@ -165,7 +165,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .playlist-search input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: #62685c; font-size: 12px; }
 .playlist-search input::placeholder { color: #aaaca3; }
 .playlist-search input:focus { box-shadow: none; }
-.playlist-grid { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 7px; max-height: 326px; overflow-y: auto; margin-top: 9px; padding: 1px 2px 2px 1px; scrollbar-width: thin; }
+.playlist-grid { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 7px; max-height: 310px; overflow-y: auto; margin-top: 9px; padding: 1px 2px 2px 1px; scrollbar-width: thin; }
 .playlist-card { display: flex; min-width: 0; min-height: 58px; align-items: center; gap: 8px; padding: 6px; border: 1px solid #eeede6; border-radius: 10px; background: rgba(255,255,255,.72); color: #656b60; text-align: left; transition: transform .16s, border-color .16s, background .16s, box-shadow .16s; }
 .playlist-card:hover:not(:disabled) { transform: translateY(-1px); border-color: #d7ddce; background: #fff; box-shadow: 0 3px 9px rgba(56, 61, 48, .06); }
 .playlist-card.selected { border-color: #aebba1; background: #f3f6ef; box-shadow: 0 0 0 1px rgba(142, 160, 127, .12); }
