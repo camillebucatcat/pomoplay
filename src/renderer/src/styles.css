@@ -53,7 +53,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 }
 .app-shell[data-mode="short"]::before, .app-shell[data-mode="long"]::after { opacity: 1; }
 .brand { display: flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; }
-.brand-mark { width: 31px; height: 31px; border-radius: 10px; display: grid; place-items: center; color: #fbf9f3; background: #6a7962; }
+.brand-mark { width: 31px; height: 31px; border-radius: 9px; object-fit: contain; }
 .brand-name { font-size: 18px; font-weight: 690; letter-spacing: -.8px; }
 .brand-name span { color: #87917a; font-weight: 470; }
 .header-actions { display: flex; align-items: center; gap: 18px; }
@@ -256,7 +256,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .task-complete-button.checked { border-color: #849276; background: #849276; }
 .task-main { flex: 1; min-width: 0; }
 .task-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.task-title-line h3 { margin: 0; color: #565c51; font-size: 11px; font-weight: 630; line-height: 1.5; }
+.task-title-line h3 { margin: 0; color: #565c51; font-size: 14px; font-weight: 630; line-height: 1.5; }
 .task-row.completed .task-title-line h3 { color: #a1a398; text-decoration: line-through; }
 .task-project-tag { display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 6px; background: #f1f2eb; color: #7d8872; font-size: 12px; }
 .task-project-tag.orphaned { color: #a09f92; background: #f5f2eb; }
@@ -353,9 +353,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .app-shell[data-mode="long"] .welcome-card {
   background: linear-gradient(122deg, #f3f9e7 0%, #f7fbeF 62%, #eaf4d9 100%);
 }
-.app-shell[data-mode="short"] .brand-mark { background: #577f86; }
 .app-shell[data-mode="short"] .brand-name span { color: #6b989f; }
-.app-shell[data-mode="long"] .brand-mark { background: #697f50; }
 .app-shell[data-mode="long"] .brand-name span { color: #7d9464; }
 .app-shell[data-mode="short"] .today-label svg { color: #76aab1; }
 .app-shell[data-mode="long"] .today-label svg { color: #91a86e; }

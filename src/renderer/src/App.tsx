@@ -9,7 +9,6 @@ import {
   type SetStateAction,
 } from 'react'
 import {
-  AlarmClock,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -30,6 +29,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
+import brandLogo from './assets/pomoplay-logo.png'
 import { AlarmSoundService } from './alarm-sound-service'
 import {
   DEFAULT_ALARM_SETTINGS,
@@ -865,7 +865,7 @@ function App(): React.JSX.Element {
     <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7" data-mode={mode}>
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
         <a className="brand" href="#" aria-label="PomoPlay home">
-          <span className="brand-mark"><AlarmClock size={18} strokeWidth={2.2} /></span>
+          <img className="brand-mark" src={brandLogo} alt="" />
           <span className="brand-name">pomo<span>play</span></span>
         </a>
         <div className="header-actions">
