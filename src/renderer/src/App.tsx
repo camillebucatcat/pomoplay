@@ -291,7 +291,7 @@ function WelcomeIllustration({ kind }: { kind: WelcomeArtworkKind }): React.JSX.
   return (
     <svg
       className={`welcome-artwork welcome-artwork-${kind}`}
-      viewBox="0 0 140 185"
+      viewBox="0 0 140 175"
       preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
     >
@@ -350,8 +350,7 @@ const WelcomeCard = memo(function WelcomeCard(): React.JSX.Element {
       <div className="welcome-copy welcome-message" key={message.id}>
         <span className="welcome-kicker">{message.kicker}</span>
         <h1>
-          {message.firstLine}<br />
-          {message.secondLine} <em>{message.emphasis}</em>
+          {message.firstLine} {message.secondLine} <em>{message.emphasis}</em>
         </h1>
         <p>{message.body}</p>
       </div>
@@ -986,6 +985,8 @@ function App(): React.JSX.Element {
       </header>
 
       <section className="workspace mx-auto grid w-full max-w-5xl gap-5 lg:grid-cols-[1.13fr_0.87fr]">
+        <WelcomeCard />
+
         <section className="timer-card panel">
           <div className="timer-card-top">
             <div className="eyebrow"><span className="status-dot" /> YOUR LITTLE FOCUS SPACE</div>
@@ -1119,8 +1120,6 @@ function App(): React.JSX.Element {
         </section>
 
         <aside className="side-column">
-          <WelcomeCard />
-
           <section className="music-card panel">
             <div className="music-heading">
               <div className="music-title">
