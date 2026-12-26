@@ -48,13 +48,35 @@ npm run web:dev
 
 Create a Spotify app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and add the exact web callback URL (`http://127.0.0.1:5173/callback` for local development). For a deployed site, add `https://your-domain.example/callback` and configure the same URL as `VITE_SPOTIFY_REDIRECT_URI`.
 
-Copy `.env.example` to `.env.local` if you want to override the default with `VITE_SPOTIFY_CLIENT_ID`. The client ID is public OAuth configuration; never put a client secret in a `VITE_*` variable or in this app. The redirect URI defaults to the current origin plus `/callback` when `VITE_SPOTIFY_REDIRECT_URI` is unset.
+Copy `.env.example` to `.env.local` if you want to override the default with `VITE_SPOTIFY_CLIENT_ID`. The client ID is public OAuth configuration; never put a client secret in a `VITE_*` variable or in this app. The redirect URI defaults to `/callback` relative to the configured Vite base path when `VITE_SPOTIFY_REDIRECT_URI` is unset.
 
 The web app uses Spotify Authorization Code with PKCE and performs token exchange and refresh directly in the browser without a client secret. Browser session tokens are kept in `sessionStorage` and cleared when the browser session ends or Spotify is disconnected. Unlike Electron's OS-keychain-backed storage, browser storage is accessible to scripts running on the app's origin; deploy only over HTTPS, protect the app against script injection, and do not use browser storage as a substitute for server-side secret storage.
 
+### GitHub Pages
+
+The GitHub repository is `camillebucatcat/pomoplay` and its default branch is `main`. The Pages build uses `/pomoplay/` as Vite's base path and includes a Pages-compatible route fallback for direct navigation, refreshes, and Spotify's `/callback`. The workflow disables backend-dependent push controls in this static deployment.
+
+The workflow at `.github/workflows/deploy-pages.yml` builds and deploys `dist-web/` on pushes to `main` and on manual workflow dispatch. In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The first deployment requires that setting and a successful workflow run.
+
+The published URL will be:
+
+```text
+https://camillebucatcat.github.io/pomoplay/
+```
+
+In the Spotify Developer Dashboard, add this exact redirect URI to the Spotify app:
+
+```text
+https://camillebucatcat.github.io/pomoplay/callback
+```
+
+The existing public default Spotify Client ID is used automatically. To override it for Pages, set the repository Actions variable `VITE_SPOTIFY_CLIENT_ID`; no Spotify client secret or other secret is needed in the web build. To test the Pages build locally, use `GITHUB_PAGES=true GITHUB_REPOSITORY=camillebucatcat/pomoplay VITE_SPOTIFY_REDIRECT_URI=https://camillebucatcat.github.io/pomoplay/callback VITE_WEB_PUSH_ENABLED=false npm run web:build`.
+
+GitHub Pages only hosts static files. SSO login, subscription management, durable timer scheduling, and Web Push delivery require the separately hosted Node/PostgreSQL backend described below; they are intentionally unavailable in the Pages build.
+
 ### Web Push deployment
 
-Background push requires the self-hosted Node API and PostgreSQL backend. A static-only deployment (including the current Vercel static configuration) cannot run the durable timer dispatcher; use a continuously running Node host with PostgreSQL and serve the web app and `/api` from the same origin. The service worker, manifest, and icons are root-scoped, so deploy Pomora at the origin root. Use HTTPS in production. Push delivery may be delayed or suppressed when a device is offline, in power-saving mode, or the browser has been force-quit.
+Background push requires the self-hosted Node API and PostgreSQL backend. A static-only deployment (including GitHub Pages and the current Vercel static configuration) cannot run the durable timer dispatcher; use a continuously running Node host with PostgreSQL and serve the web app and `/api` from the same origin. For the self-hosted API, deploy Pomora at the origin root. Use HTTPS in production. Push delivery may be delayed or suppressed when a device is offline, in power-saving mode, or the browser has been force-quit.
 
 Copy `.env.example` to `.env` for the backend and configure:
 

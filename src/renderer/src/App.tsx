@@ -1738,7 +1738,9 @@ function App(): React.JSX.Element {
                   className="timer-settings-caption"
                   role="status"
                 >
-                  {!webPushStatus.supported
+                  {!window.webPush
+                    ? 'Background push notifications require Pomora’s self-hosted API and PostgreSQL backend; they are not available in this static deployment.'
+                    : !webPushStatus.supported
                     ? 'Push notifications are unavailable in this browser or page context. Use a supported browser over HTTPS.'
                     : !webPushStatus.authConfigured
                       ? 'SSO is not configured on the push server.'
@@ -1775,7 +1777,10 @@ function App(): React.JSX.Element {
                 {window.pomoplayWebApp ? (
                   <p>
                     Add this exact redirect URI to your Spotify app:{' '}
-                    <code>{connection?.redirectUri ?? `${window.location.origin}/callback`}</code>
+                    <code>
+                      {connection?.redirectUri ??
+                        `${window.location.origin}${window.pomoplayBasePath ?? '/'}callback`}
+                    </code>
                   </p>
                 ) : (
                   <p>

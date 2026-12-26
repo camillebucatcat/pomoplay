@@ -492,7 +492,10 @@ function randomUrlSafeString(byteLength: number): string {
 
 function getSpotifyRedirectUri(): string {
   const configured = import.meta.env.VITE_SPOTIFY_REDIRECT_URI?.trim()
-  const redirectUri = configured || `${window.location.origin}/callback`
+  const baseUrl = new URL(import.meta.env.BASE_URL, window.location.origin)
+  const callbackUrl = new URL('callback', baseUrl)
+  const redirectUri = configured || callbackUrl.href
+  const callbackPath = callbackUrl.pathname
   let parsed: URL
   try {
     parsed = new URL(redirectUri)
@@ -502,10 +505,12 @@ function getSpotifyRedirectUri(): string {
     })
   }
   if (
-    parsed.pathname !== '/callback' ||
+    parsed.pathname !== callbackPath ||
     (window.location.protocol === 'https:' && parsed.protocol !== 'https:')
   ) {
-    throw new Error('The Spotify redirect URI must use HTTPS and end with /callback in production.')
+    throw new Error(
+      `The Spotify redirect URI must use HTTPS and end with ${callbackPath} on this deployment.`,
+    )
   }
   return redirectUri
 }

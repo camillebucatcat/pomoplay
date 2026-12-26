@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
@@ -6,6 +7,9 @@ import tailwindcss from '@tailwindcss/vite'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const webRoot = resolve(root, 'src/renderer/web')
+const repositoryName = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'pomoplay'
+const base =
+  process.env.GITHUB_PAGES === 'true' ? `/${repositoryName}/` : '/'
 
 const webCspPlugin: Plugin = {
   name: 'pomoplay-web-csp',
@@ -20,10 +24,21 @@ const webCspPlugin: Plugin = {
   },
 }
 
+const githubPagesFallbackPlugin: Plugin = {
+  name: 'pomoplay-github-pages-fallback',
+  apply: 'build',
+  generateBundle() {
+    const source = readFileSync(resolve(webRoot, '404.html'), 'utf8')
+      .replace('__POMOPLAY_BASE_PATH__', base)
+    this.emitFile({ type: 'asset', fileName: '404.html', source })
+  },
+}
+
 export default defineConfig({
+  base,
   root: webRoot,
   envDir: root,
-  plugins: [webCspPlugin, react(), tailwindcss()],
+  plugins: [webCspPlugin, githubPagesFallbackPlugin, react(), tailwindcss()],
   server: {
     host: '127.0.0.1',
     port: 5173,

@@ -242,9 +242,10 @@ export class WebPushClient implements WebPushApi {
   }
 
   private async unsubscribe(): Promise<WebPushStatus> {
+    const appBaseUrl = new URL(import.meta.env.BASE_URL, window.location.origin)
     const registration =
       'serviceWorker' in navigator
-        ? await navigator.serviceWorker.getRegistration('/')
+        ? await navigator.serviceWorker.getRegistration(appBaseUrl.pathname)
         : undefined
     const pushManager = registration?.pushManager
     const subscription =
@@ -272,8 +273,10 @@ export class WebPushClient implements WebPushApi {
     if (getPermission() === 'unsupported') {
       throw new Error('Service workers and Push API require a supported secure browser context.')
     }
-    const registration = await navigator.serviceWorker.register('/service-worker.js', {
-      scope: '/',
+    const appBaseUrl = new URL(import.meta.env.BASE_URL, window.location.origin)
+    const workerUrl = new URL('service-worker.js', appBaseUrl)
+    const registration = await navigator.serviceWorker.register(workerUrl, {
+      scope: appBaseUrl.pathname,
     })
     return navigator.serviceWorker.ready.then(() => registration)
   }

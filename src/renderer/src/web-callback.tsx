@@ -7,6 +7,10 @@ type CallbackState =
   | { kind: 'success'; message: string }
   | { kind: 'error'; message: string }
 
+const appBaseUrl = new URL(import.meta.env.BASE_URL, window.location.origin)
+const appHomePath = appBaseUrl.pathname
+const callbackPath = new URL('callback', appBaseUrl).pathname
+
 export function SpotifyCallback(): React.JSX.Element {
   const [state, setState] = useState<CallbackState>({
     kind: 'connecting',
@@ -18,14 +22,14 @@ export function SpotifyCallback(): React.JSX.Element {
     if (handled.current) return
     handled.current = true
     const callbackUrl = window.location.href
-    window.history.replaceState(null, '', '/callback')
+    window.history.replaceState(null, '', callbackPath)
     void completeSpotifyAuthorization(callbackUrl)
       .then(() => {
         setState({
           kind: 'success',
           message: 'Your Spotify account is ready. Returning to PomoPlay…',
         })
-        window.setTimeout(() => window.location.replace('/'), 1800)
+        window.setTimeout(() => window.location.replace(appHomePath), 1800)
       })
       .catch((cause: unknown) => {
         setState({
@@ -40,7 +44,7 @@ export function SpotifyCallback(): React.JSX.Element {
   return (
     <main className="callback-shell">
       <section className="callback-card panel" aria-live="polite">
-        <a className="brand" aria-label="PomoPlay home" href="/">
+        <a className="brand" aria-label="PomoPlay home" href={appHomePath}>
           <img className="brand-mark" src={brandLogo} alt="" />
           <span className="brand-name">pomo<span>play</span></span>
         </a>
@@ -62,7 +66,7 @@ export function SpotifyCallback(): React.JSX.Element {
         </h1>
         <p>{state.message}</p>
         {state.kind === 'error' && (
-          <a className="callback-return-button" href="/">Return to PomoPlay</a>
+          <a className="callback-return-button" href={appHomePath}>Return to PomoPlay</a>
         )}
       </section>
     </main>

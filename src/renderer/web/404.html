@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Returning to Pomora…</title>
+  </head>
+  <body>
+    <script>
+      const locationInfo = window.location
+      const basePath = '__POMOPLAY_BASE_PATH__'
+      const route = locationInfo.pathname.startsWith(basePath)
+        ? locationInfo.pathname.slice(basePath.length - 1) || '/'
+        : '/'
+      const targetPath =
+        route === '/' ? basePath : `${basePath.slice(0, -1)}${route}`
+      const redirectPath = `${targetPath}${locationInfo.search}${locationInfo.hash}`
+      try {
+        window.sessionStorage.setItem('pomoplay.github-pages-redirect', redirectPath)
+        locationInfo.replace(basePath)
+      } catch {
+        locationInfo.replace(
+          `${basePath}?__pomoplay_redirect=${encodeURIComponent(redirectPath)}`,
+        )
+      }
+    </script>
+    <p>Returning to Pomora…</p>
+  </body>
+</html>

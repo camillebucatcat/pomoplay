@@ -2,19 +2,19 @@
   "name": "Pomora",
   "short_name": "Pomora",
   "description": "A calm Pomodoro timer for focused work and restorative breaks.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f8f6f1",
   "theme_color": "#f8f6f1",
   "icons": [
     {
-      "src": "/pomoplay-192.png",
+      "src": "./pomoplay-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/pomoplay-512.png",
+      "src": "./pomoplay-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }

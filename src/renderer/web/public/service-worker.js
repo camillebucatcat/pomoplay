@@ -89,8 +89,8 @@ self.addEventListener('push', (event) => {
       `Pomora · ${message.title}`,
       {
         body: message.body,
-        icon: '/pomoplay-192.png',
-        badge: '/pomoplay-192.png',
+        icon: new URL('pomoplay-192.png', self.registration.scope).href,
+        badge: new URL('pomoplay-192.png', self.registration.scope).href,
         tag: `pomora-${payload.notificationId}`,
         renotify: false,
         data: { notificationId: payload.notificationId },
@@ -107,10 +107,10 @@ self.addEventListener('notificationclick', (event) => {
       includeUncontrolled: true,
     })
     for (const client of windows) {
-      if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+      if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
         return client.focus()
       }
     }
-    return self.clients.openWindow('/')
+    return self.clients.openWindow(self.registration.scope)
   })())
 })
