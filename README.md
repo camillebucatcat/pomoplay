@@ -11,13 +11,9 @@ npm install
 npm run dev
 ```
 
-Create a Spotify app at the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). In its settings, add this redirect URI:
+PomoPlay includes a default Spotify Client ID, so you can choose **Connect Spotify** without entering one. To use a different Spotify app, set `POMOPLAY_SPOTIFY_CLIENT_ID` for Electron or `VITE_SPOTIFY_CLIENT_ID` for the web app. Copy `.env.example` to `.env.local` to configure these values from a local environment file. Client IDs are public OAuth configuration, not client secrets; PomoPlay uses Authorization Code with PKCE and does not use or request a client secret.
 
-```text
-http://127.0.0.1:8888/callback
-```
-
-Open PomoPlay's settings, paste in the Spotify app's **client ID**, and choose **Connect Spotify**. The client ID is public OAuth configuration, not a client secret; PomoPlay uses Authorization Code with PKCE and does not use or request a client secret. The loopback callback binds to an available local port; Spotify allows a dynamic port for loopback redirect URIs.
+Electron's callback uses an available loopback port (`http://127.0.0.1:<port>/callback`); the port is selected when connecting. Spotify supports dynamic ports for loopback redirects. For web, register the exact web callback URL as described below.
 
 Spotify's current playback endpoints require an active Spotify playback device, and playback control may require Premium. Start Spotify on a device if PomoPlay reports that no playback device is available.
 
@@ -52,7 +48,7 @@ npm run web:dev
 
 Create a Spotify app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and add the exact web callback URL (`http://127.0.0.1:5173/callback` for local development). For a deployed site, add `https://your-domain.example/callback` and configure the same URL as `VITE_SPOTIFY_REDIRECT_URI`.
 
-Copy `.env.example` to `.env.local` and set `VITE_SPOTIFY_CLIENT_ID`. The client ID is public OAuth configuration; never put a client secret in a `VITE_*` variable or in this app. The redirect URI defaults to the current origin plus `/callback` when `VITE_SPOTIFY_REDIRECT_URI` is unset. You can also enter a client ID in PomoPlay's settings; it is saved in this browser.
+Copy `.env.example` to `.env.local` if you want to override the default with `VITE_SPOTIFY_CLIENT_ID`. The client ID is public OAuth configuration; never put a client secret in a `VITE_*` variable or in this app. The redirect URI defaults to the current origin plus `/callback` when `VITE_SPOTIFY_REDIRECT_URI` is unset.
 
 The web app uses Spotify Authorization Code with PKCE and performs token exchange and refresh directly in the browser without a client secret. Browser session tokens are kept in `sessionStorage` and cleared when the browser session ends or Spotify is disconnected. Unlike Electron's OS-keychain-backed storage, browser storage is accessible to scripts running on the app's origin; deploy only over HTTPS, protect the app against script injection, and do not use browser storage as a substitute for server-side secret storage.
 

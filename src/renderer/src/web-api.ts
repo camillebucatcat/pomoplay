@@ -1,6 +1,8 @@
 import {
   DEFAULT_ALARM_SETTINGS,
+  DEFAULT_SPOTIFY_CLIENT_ID,
   DEFAULT_TIMER_SETTINGS,
+  isValidSpotifyClientId,
   type AlarmSettings,
   type AlarmSettingsApi,
   type PomodoroProject,
@@ -533,8 +535,19 @@ class BrowserSpotifyService implements SpotifyApi {
   private refreshPromise: Promise<void> | null = null
 
   async getConnection(): Promise<SpotifyConnection> {
-    const clientId = this.getClientId()
     const redirectUri = getSpotifyRedirectUri()
+    let clientId: string
+    try {
+      clientId = this.getClientId()
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
+      return {
+        connected: false,
+        configured: false,
+        configurationError: error.message,
+        redirectUri,
+      }
+    }
     const tokens = this.loadTokens()
     if (!tokens) {
       return {
@@ -569,7 +582,7 @@ class BrowserSpotifyService implements SpotifyApi {
 
   async setClientId(clientId: string): Promise<void> {
     const normalized = clientId.trim()
-    if (!normalized || normalized.length > 200) {
+    if (!isValidSpotifyClientId(normalized)) {
       throw new Error('Enter a valid Spotify client ID.')
     }
     writeStorage(localStorage, STORAGE_KEYS.spotifyClientId, normalized)
@@ -577,7 +590,6 @@ class BrowserSpotifyService implements SpotifyApi {
 
   async connect(): Promise<SpotifyProfile> {
     const clientId = this.getClientId()
-    if (!clientId) throw new Error('Add your Spotify client ID before connecting.')
 
     const verifier = randomUrlSafeString(32)
     const challenge = bytesToBase64Url(
@@ -757,8 +769,18 @@ class BrowserSpotifyService implements SpotifyApi {
   }
 
   private getClientId(): string {
-    const saved = readStorage(localStorage, STORAGE_KEYS.spotifyClientId)?.trim()
-    return saved || import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim() || ''
+    const environmentClientId = import.meta.env.VITE_SPOTIFY_CLIENT_ID?.trim()
+    const saved = environmentClientId
+      ? null
+      : readStorage(localStorage, STORAGE_KEYS.spotifyClientId)?.trim()
+    const clientId =
+      environmentClientId || saved || DEFAULT_SPOTIFY_CLIENT_ID
+    if (!isValidSpotifyClientId(clientId)) {
+      throw new Error(
+        'The Spotify client ID is invalid. Set VITE_SPOTIFY_CLIENT_ID to a 32-character client ID.',
+      )
+    }
+    return clientId
   }
 
   private loadTokens(): BrowserTokens | null {

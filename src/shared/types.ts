@@ -2,9 +2,16 @@ export interface SpotifyProfile {
   displayName: string
 }
 
+export const DEFAULT_SPOTIFY_CLIENT_ID = 'e7e5462dd566468db014b88fc39e924d'
+
+export function isValidSpotifyClientId(value: string): boolean {
+  return /^[A-Za-z0-9]{32}$/.test(value)
+}
+
 export interface SpotifyConnection {
   connected: boolean
   configured: boolean
+  configurationError?: string
   clientId?: string
   redirectUri?: string
   profile?: SpotifyProfile

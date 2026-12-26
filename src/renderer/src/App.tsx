@@ -439,10 +439,6 @@ function App(): React.JSX.Element {
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
   const completionHandled = useRef(false)
   const [connection, setConnection] = useState<SpotifyConnection | null>(null)
-  const [clientId, setClientId] = useState('')
-  const [spotifyRedirectUri, setSpotifyRedirectUri] = useState(
-    'http://127.0.0.1:8888/callback',
-  )
   const [track, setTrack] = useState<SpotifyTrack | null>(null)
   const [playlistSource, setPlaylistSource] = useState<'mine' | 'featured'>('featured')
   const [myPlaylists, setMyPlaylists] = useState<SpotifyPlaylist[]>([])
@@ -547,8 +543,7 @@ function App(): React.JSX.Element {
     void window.spotify.getConnection()
       .then((status) => {
         setConnection(status)
-        if (status.clientId) setClientId(status.clientId)
-        if (status.redirectUri) setSpotifyRedirectUri(status.redirectUri)
+        if (status.configurationError) setError(status.configurationError)
       })
       .catch((cause: Error) => setError(cause.message))
   }, [])
@@ -820,25 +815,6 @@ function App(): React.JSX.Element {
     try {
       const profile: SpotifyProfile = await window.spotify.connect()
       setConnection({ connected: true, configured: true, profile })
-    } catch (cause) {
-      setError((cause as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const saveClientId = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await window.spotify.setClientId(clientId)
-      setConnection((current) => ({
-        connected: current?.connected ?? false,
-        configured: true,
-        clientId: clientId.trim(),
-        ...(current?.profile ? { profile: current.profile } : {}),
-      }))
-      closeSettings()
     } catch (cause) {
       setError((cause as Error).message)
     } finally {
@@ -1179,15 +1155,33 @@ function App(): React.JSX.Element {
                   <button
                     className="play-track-button"
                     aria-label={track?.isPlaying ? 'Pause Spotify' : 'Play Spotify'}
-                    onClick={() => void runPlayback(track?.isPlaying ? window.spotify.pause : window.spotify.play)}
+                    onClick={() =>
+                      void runPlayback(() =>
+                        track?.isPlaying
+                          ? window.spotify.pause()
+                          : window.spotify.play(),
+                      )
+                    }
                   >
                     {track?.isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
                   </button>
                 </div>
                 <div className="playback-row">
-                  <button className="playback-button" aria-label="Previous track" onClick={() => void runPlayback(window.spotify.previous)}><SkipBack size={16} fill="currentColor" /></button>
+                  <button
+                    className="playback-button"
+                    aria-label="Previous track"
+                    onClick={() => void runPlayback(() => window.spotify.previous())}
+                  >
+                    <SkipBack size={16} fill="currentColor" />
+                  </button>
                   <span className="playback-hint">Playing from your Spotify device</span>
-                  <button className="playback-button" aria-label="Next track" onClick={() => void runPlayback(window.spotify.next)}><SkipForward size={16} fill="currentColor" /></button>
+                  <button
+                    className="playback-button"
+                    aria-label="Next track"
+                    onClick={() => void runPlayback(() => window.spotify.next())}
+                  >
+                    <SkipForward size={16} fill="currentColor" />
+                  </button>
                 </div>
                 {volumePercent !== null && (
                   <label className="spotify-volume-control">
@@ -1533,23 +1527,25 @@ function App(): React.JSX.Element {
             <div className="settings-divider" />
             <section className="spotify-settings-section" aria-labelledby="spotify-settings-title">
               <h3 id="spotify-settings-title">Spotify</h3>
-              <p>Create a Spotify app in the Developer Dashboard, then paste its client ID here. Your ID is stored locally on this device.</p>
-              <label htmlFor="client-id">Spotify client ID</label>
-              <input
-                id="client-id"
-                value={clientId}
-                onChange={(event) => setClientId(event.target.value)}
-                placeholder="Paste your client ID"
-                autoComplete="off"
-                spellCheck={false}
-              />
+              <p>
+                Pomora includes a default Spotify Client ID. To override it, set{' '}
+                <code>{window.pomoplayWebApp ? 'VITE_SPOTIFY_CLIENT_ID' : 'POMOPLAY_SPOTIFY_CLIENT_ID'}</code>{' '}
+                in your environment. No client secret is used.
+              </p>
               <div className="redirect-note">
                 <span className="redirect-check"><Check size={12} /></span>
-                <p>Set your app’s redirect URI to <code>{spotifyRedirectUri}</code> in Spotify’s dashboard.</p>
+                {window.pomoplayWebApp ? (
+                  <p>
+                    Add this exact redirect URI to your Spotify app:{' '}
+                    <code>{connection?.redirectUri ?? `${window.location.origin}/callback`}</code>
+                  </p>
+                ) : (
+                  <p>
+                    Desktop authentication uses an available loopback port, for example{' '}
+                    <code>{'http://127.0.0.1:<port>/callback'}</code>.
+                  </p>
+                )}
               </div>
-              <button className="save-settings-button" disabled={busy || !clientId.trim()} onClick={() => void saveClientId()}>
-                {busy ? 'Saving…' : 'Save client ID'}
-              </button>
               <a className="dashboard-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">
                 Open Spotify Developer Dashboard <ChevronRight size={14} />
               </a>
