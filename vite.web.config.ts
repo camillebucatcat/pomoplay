@@ -1,0 +1,45 @@
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, type Plugin } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+
+const root = fileURLToPath(new URL('.', import.meta.url))
+const webRoot = resolve(root, 'src/renderer/web')
+
+const webCspPlugin: Plugin = {
+  name: 'pomoplay-web-csp',
+  transformIndexHtml(html, context) {
+    if (!context.server) return html
+    return html
+      .replace("script-src 'self';", "script-src 'self' 'unsafe-inline';")
+      .replace(
+        "connect-src 'self' https://accounts.spotify.com https://api.spotify.com;",
+        "connect-src 'self' https://accounts.spotify.com https://api.spotify.com ws://127.0.0.1:5173 http://127.0.0.1:5173;",
+      )
+  },
+}
+
+export default defineConfig({
+  root: webRoot,
+  envDir: root,
+  plugins: [webCspPlugin, react(), tailwindcss()],
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3000',
+        changeOrigin: false,
+      },
+    },
+  },
+  preview: {
+    host: '127.0.0.1',
+  },
+  build: {
+    outDir: resolve(root, 'dist-web'),
+    emptyOutDir: true,
+  },
+})

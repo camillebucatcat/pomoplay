@@ -9,6 +9,12 @@ import type {
   SpotifyProfile,
   SpotifyTrack,
 } from '../shared/types'
+import {
+  DEFAULT_SPOTIFY_CLIENT_ID,
+  isValidSpotifyClientId,
+} from '../shared/types'
+
+declare const __POMOPLAY_SPOTIFY_CLIENT_ID__: string
 
 interface TokenSet {
   accessToken: string
@@ -60,6 +66,7 @@ export class SpotifyService {
   private readonly settingsPath: string
   private tokens: TokenSet | null = null
   private clientId = ''
+  private configurationError = ''
   private refreshPromise: Promise<void> | null = null
   private activeAuth: {
     server: Server
@@ -73,13 +80,26 @@ export class SpotifyService {
   }
 
   async initialize(): Promise<void> {
+    let savedClientId = ''
     try {
       const settings = JSON.parse(await readFile(this.settingsPath, 'utf8')) as {
         clientId?: string
       }
-      this.clientId = settings.clientId ?? ''
+      savedClientId = settings.clientId ?? ''
     } catch (error) {
       if (!isMissingFile(error)) throw error
+    }
+
+    const configuredClientId =
+      process.env.POMOPLAY_SPOTIFY_CLIENT_ID?.trim() ||
+      __POMOPLAY_SPOTIFY_CLIENT_ID__.trim() ||
+      savedClientId.trim() ||
+      DEFAULT_SPOTIFY_CLIENT_ID
+    if (isValidSpotifyClientId(configuredClientId)) {
+      this.clientId = configuredClientId
+    } else {
+      this.configurationError =
+        'The Spotify client ID configuration is invalid. Set POMOPLAY_SPOTIFY_CLIENT_ID to a 32-character client ID.'
     }
 
     try {
@@ -101,9 +121,17 @@ export class SpotifyService {
   async getConnection(): Promise<{
     connected: boolean
     configured: boolean
+    configurationError?: string
     clientId?: string
     profile?: SpotifyProfile
   }> {
+    if (this.configurationError) {
+      return {
+        connected: false,
+        configured: false,
+        configurationError: this.configurationError,
+      }
+    }
     if (!this.tokens) {
       return {
         connected: false,
@@ -137,17 +165,19 @@ export class SpotifyService {
       throw new Error('Cancel Spotify sign-in before changing the client ID.')
     }
     const normalized = clientId.trim()
-    if (!normalized || normalized.length > 200) {
+    if (!isValidSpotifyClientId(normalized)) {
       throw new Error('Enter a valid Spotify client ID.')
     }
     this.clientId = normalized
+    this.configurationError = ''
     await writeFile(this.settingsPath, JSON.stringify({ clientId: normalized }), {
       mode: 0o600,
     })
   }
 
   async connect(): Promise<SpotifyProfile> {
-    if (!this.clientId) throw new Error('Add your Spotify client ID before connecting.')
+    if (this.configurationError) throw new Error(this.configurationError)
+    if (!this.clientId) throw new Error('Spotify client ID configuration is unavailable.')
     if (this.activeAuth) throw new Error('Spotify authorization is already in progress.')
 
     const verifier = randomBytes(32).toString('base64url')

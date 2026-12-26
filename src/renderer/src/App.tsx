@@ -48,6 +48,7 @@ import type {
   SpotifyConnection,
   SpotifyProfile,
   SpotifyTrack,
+  WebPushStatus,
   WorkItemsSnapshot,
 } from '../../shared/types'
 
@@ -347,14 +348,14 @@ const WelcomeCard = memo(function WelcomeCard(): React.JSX.Element {
 
   return (
     <section className="welcome-card panel">
-      <div className="welcome-copy welcome-message" key={message.id}>
+      <div className="welcome-copy welcome-message" key={`${message.id}-copy`}>
         <span className="welcome-kicker">{message.kicker}</span>
         <h1>
           {message.firstLine} {message.secondLine} <em>{message.emphasis}</em>
         </h1>
         <p>{message.body}</p>
       </div>
-      <WelcomeIllustration key={message.id} kind={message.artwork} />
+      <WelcomeIllustration key={`${message.id}-artwork`} kind={message.artwork} />
       <span className="decor-sparkle sparkle-a">✳</span>
       <span className="decor-sparkle sparkle-b">·</span>
     </section>
@@ -421,6 +422,18 @@ function App(): React.JSX.Element {
   const [savingAlarmSettings, setSavingAlarmSettings] = useState(false)
   const [alarmSettingsMessage, setAlarmSettingsMessage] = useState('')
   const [alarmSettingsError, setAlarmSettingsError] = useState('')
+  const [webPushStatus, setWebPushStatus] = useState<WebPushStatus>({
+    supported: false,
+    permission: 'unsupported',
+    authConfigured: false,
+    pushConfigured: false,
+    subscribed: false,
+    subscriptionCount: 0,
+    user: null,
+  })
+  const [webPushStatusReady, setWebPushStatusReady] = useState(false)
+  const [savingWebPushSettings, setSavingWebPushSettings] = useState(false)
+  const [webPushSettingsError, setWebPushSettingsError] = useState('')
   const [isPreviewingAlarm, setIsPreviewingAlarm] = useState(false)
   const [sessionDurationSeconds, setSessionDurationSeconds] = useState(
     DEFAULT_TIMER_SETTINGS.focusMinutes * 60,
@@ -439,7 +452,6 @@ function App(): React.JSX.Element {
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
   const completionHandled = useRef(false)
   const [connection, setConnection] = useState<SpotifyConnection | null>(null)
-  const [clientId, setClientId] = useState('')
   const [track, setTrack] = useState<SpotifyTrack | null>(null)
   const [playlistSource, setPlaylistSource] = useState<'mine' | 'featured'>('featured')
   const [myPlaylists, setMyPlaylists] = useState<SpotifyPlaylist[]>([])
@@ -480,6 +492,8 @@ function App(): React.JSX.Element {
     secondsLeft,
     sessionDurationSeconds,
   })
+  const timerDeadlineRef = useRef<number | null>(null)
+  const pushTimerSessionIdRef = useRef<string | null>(null)
   timerStateRef.current = {
     mode,
     isRunning,
@@ -528,6 +542,49 @@ function App(): React.JSX.Element {
     }
   }, [])
 
+  useEffect(() => {
+    if (!window.pomoplayWebApp) return
+    const url = new URL(window.location.href)
+    const hadAuthError = url.searchParams.get('authError') === 'sso'
+    if (hadAuthError) {
+      setWebPushSettingsError('SSO sign-in was cancelled or failed. Please try again.')
+      url.searchParams.delete('authError')
+      window.history.replaceState(null, '', url)
+    }
+    const webPush = window.webPush
+    if (!webPush) {
+      setWebPushStatusReady(true)
+      return
+    }
+
+    let active = true
+    const refreshSettings = () => {
+      void webPush.getStatus()
+        .then((status) => {
+          if (active) {
+            setWebPushStatus(status)
+            if (!hadAuthError) setWebPushSettingsError('')
+          }
+        })
+        .catch((cause: Error) => {
+          if (active) setWebPushSettingsError(cause.message)
+        })
+        .finally(() => {
+          if (active) setWebPushStatusReady(true)
+        })
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshSettings()
+    }
+
+    refreshSettings()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [])
+
   useEffect(() => () => {
     previewRequestRef.current += 1
     alarmSoundService.dispose()
@@ -543,7 +600,7 @@ function App(): React.JSX.Element {
     void window.spotify.getConnection()
       .then((status) => {
         setConnection(status)
-        if (status.clientId) setClientId(status.clientId)
+        if (status.configurationError) setError(status.configurationError)
       })
       .catch((cause: Error) => setError(cause.message))
   }, [])
@@ -650,10 +707,19 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     if (!isRunning) return
-    const timer = window.setInterval(() => {
-      setSecondsLeft((remaining) => Math.max(0, remaining - 1))
-    }, 1000)
-    return () => window.clearInterval(timer)
+    const deadline = Date.now() + secondsLeft * 1000
+    timerDeadlineRef.current = deadline
+    const updateRemaining = () => {
+      setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
+    }
+    updateRemaining()
+    const timer = window.setInterval(updateRemaining, 1000)
+    document.addEventListener('visibilitychange', updateRemaining)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', updateRemaining)
+      if (timerDeadlineRef.current === deadline) timerDeadlineRef.current = null
+    }
   }, [isRunning, mode])
 
   useEffect(() => {
@@ -666,6 +732,12 @@ function App(): React.JSX.Element {
     if (alarmSettings.enabled) {
       void alarmSoundService.play(alarmSettings.sound, alarmSettings.volume)
         .catch((cause: Error) => setError(cause.message))
+    }
+    const pushSessionId = pushTimerSessionIdRef.current
+    pushTimerSessionIdRef.current = null
+    if (window.pomoplayWebApp && window.webPush && pushSessionId) {
+      void window.webPush.completeTimer(pushSessionId)
+        .catch((cause: Error) => setWebPushSettingsError(cause.message))
     }
     if (mode === 'focus') {
       const nextCompletedSessions = completedSessions + 1
@@ -716,7 +788,39 @@ function App(): React.JSX.Element {
     return `${minutes}:${seconds}`
   }, [secondsLeft])
 
+  const cancelPushTimer = async (clearSessionId: boolean): Promise<void> => {
+    const sessionId = pushTimerSessionIdRef.current
+    if (clearSessionId) pushTimerSessionIdRef.current = null
+    if (window.pomoplayWebApp && window.webPush && sessionId) {
+      try {
+        await window.webPush.cancelTimer(sessionId)
+      } catch (cause) {
+        setWebPushSettingsError(cause instanceof Error ? cause.message : String(cause))
+      }
+    }
+  }
+
+  const schedulePushTimer = (durationSeconds: number) => {
+    if (
+      !window.pomoplayWebApp ||
+      !window.webPush ||
+      !webPushStatus.subscribed ||
+      !window.isSecureContext ||
+      !window.crypto.randomUUID
+    ) {
+      return
+    }
+    const sessionId = pushTimerSessionIdRef.current ?? window.crypto.randomUUID()
+    pushTimerSessionIdRef.current = sessionId
+    void window.webPush.scheduleTimer({
+      sessionId,
+      mode,
+      dueAt: Date.now() + durationSeconds * 1000,
+    }).catch((cause: Error) => setWebPushSettingsError(cause.message))
+  }
+
   const changeMode = (nextMode: SessionMode) => {
+    void cancelPushTimer(true)
     const duration = getSessionDurationSeconds(nextMode, timerSettings)
     setMode(nextMode)
     setSessionDurationSeconds(duration)
@@ -727,6 +831,7 @@ function App(): React.JSX.Element {
   }
 
   const resetTimer = () => {
+    void cancelPushTimer(true)
     const duration = getSessionDurationSeconds(mode, timerSettings)
     setIsRunning(false)
     setSessionDurationSeconds(duration)
@@ -795,6 +900,55 @@ function App(): React.JSX.Element {
     }
   }
 
+  const changeWebPushEnabled = async (enabled: boolean) => {
+    const webPush = window.webPush
+    if (!webPush) {
+      setWebPushSettingsError('Web Push is unavailable in this browser.')
+      return
+    }
+    setSavingWebPushSettings(true)
+    setWebPushSettingsError('')
+    try {
+      if (!enabled) await cancelPushTimer(true)
+      const status = await webPush.setEnabled(enabled)
+      setWebPushStatus(status)
+      if (enabled && status.subscribed && isRunning) {
+        schedulePushTimer(secondsLeft)
+      }
+    } catch (cause) {
+      setWebPushSettingsError(
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    } finally {
+      setSavingWebPushSettings(false)
+    }
+  }
+
+  const signInToWebPush = () => {
+    if (!window.webPush) {
+      setWebPushSettingsError('The push service is unavailable.')
+      return
+    }
+    window.webPush.signIn()
+  }
+
+  const signOutFromWebPush = async () => {
+    if (!window.webPush) return
+    setSavingWebPushSettings(true)
+    setWebPushSettingsError('')
+    try {
+      await cancelPushTimer(true)
+      const status = await window.webPush.signOut()
+      setWebPushStatus(status)
+    } catch (cause) {
+      setWebPushSettingsError(
+        cause instanceof Error ? cause.message : String(cause),
+      )
+    } finally {
+      setSavingWebPushSettings(false)
+    }
+  }
+
   const closeSettings = () => {
     stopAlarmPreview()
     setShowSettings(false)
@@ -806,25 +960,6 @@ function App(): React.JSX.Element {
     try {
       const profile: SpotifyProfile = await window.spotify.connect()
       setConnection({ connected: true, configured: true, profile })
-    } catch (cause) {
-      setError((cause as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const saveClientId = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await window.spotify.setClientId(clientId)
-      setConnection((current) => ({
-        connected: current?.connected ?? false,
-        configured: true,
-        clientId: clientId.trim(),
-        ...(current?.profile ? { profile: current.profile } : {}),
-      }))
-      closeSettings()
     } catch (cause) {
       setError((cause as Error).message)
     } finally {
@@ -963,6 +1098,15 @@ function App(): React.JSX.Element {
       .toLocaleLowerCase()
       .includes(normalizedPlaylistSearch),
   )
+  const workItemsPanel = (
+    <WorkItemsPanel
+      data={workItemsData}
+      loading={workItemsLoading}
+      lockedTaskId={activeTaskId}
+      onDataChange={setWorkItemsData}
+      onError={setError}
+    />
+  )
 
   return (
     <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7" data-mode={mode}>
@@ -1065,18 +1209,28 @@ function App(): React.JSX.Element {
               disabled={!settingsReady}
               onClick={() => {
                 if (isRunning) {
+                  void cancelPushTimer(false)
+                  if (timerDeadlineRef.current !== null) {
+                    setSecondsLeft(
+                      Math.max(0, Math.ceil((timerDeadlineRef.current - Date.now()) / 1000)),
+                    )
+                  }
                   setIsRunning(false)
                   return
                 }
                 if (!settingsReady) return
+                const nextDuration =
+                  secondsLeft === 0
+                    ? getSessionDurationSeconds(mode, timerSettings)
+                    : secondsLeft
+                schedulePushTimer(nextDuration)
                 if (alarmSettings.enabled) {
                   void alarmSoundService.prepare()
                     .catch((cause: Error) => setError(cause.message))
                 }
                 if (secondsLeft === 0) {
-                  const duration = getSessionDurationSeconds(mode, timerSettings)
-                  setSessionDurationSeconds(duration)
-                  setSecondsLeft(duration)
+                  setSessionDurationSeconds(nextDuration)
+                  setSecondsLeft(nextDuration)
                 }
                 if (secondsLeft === totalSeconds || secondsLeft === 0) {
                   completionHandled.current = false
@@ -1151,15 +1305,33 @@ function App(): React.JSX.Element {
                   <button
                     className="play-track-button"
                     aria-label={track?.isPlaying ? 'Pause Spotify' : 'Play Spotify'}
-                    onClick={() => void runPlayback(track?.isPlaying ? window.spotify.pause : window.spotify.play)}
+                    onClick={() =>
+                      void runPlayback(() =>
+                        track?.isPlaying
+                          ? window.spotify.pause()
+                          : window.spotify.play(),
+                      )
+                    }
                   >
                     {track?.isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
                   </button>
                 </div>
                 <div className="playback-row">
-                  <button className="playback-button" aria-label="Previous track" onClick={() => void runPlayback(window.spotify.previous)}><SkipBack size={16} fill="currentColor" /></button>
+                  <button
+                    className="playback-button"
+                    aria-label="Previous track"
+                    onClick={() => void runPlayback(() => window.spotify.previous())}
+                  >
+                    <SkipBack size={16} fill="currentColor" />
+                  </button>
                   <span className="playback-hint">Playing from your Spotify device</span>
-                  <button className="playback-button" aria-label="Next track" onClick={() => void runPlayback(window.spotify.next)}><SkipForward size={16} fill="currentColor" /></button>
+                  <button
+                    className="playback-button"
+                    aria-label="Next track"
+                    onClick={() => void runPlayback(() => window.spotify.next())}
+                  >
+                    <SkipForward size={16} fill="currentColor" />
+                  </button>
                 </div>
                 {volumePercent !== null && (
                   <label className="spotify-volume-control">
@@ -1315,13 +1487,7 @@ function App(): React.JSX.Element {
           </div>
         </aside>
 
-        <WorkItemsPanel
-          data={workItemsData}
-          loading={workItemsLoading}
-          lockedTaskId={activeTaskId}
-          onDataChange={setWorkItemsData}
-          onError={setError}
-        />
+        {workItemsPanel}
       </section>
 
       <footer className="page-footer mx-auto w-full max-w-5xl">
@@ -1508,26 +1674,116 @@ function App(): React.JSX.Element {
               </form>
             </section>
 
+            {window.pomoplayWebApp && (
+              <section
+                className="alarm-settings-section"
+                aria-labelledby="web-push-title"
+              >
+                <h3 id="web-push-title">Push Notifications</h3>
+                <p className="timer-settings-caption">
+                  Receive Pomora timer alerts in this browser, including when the app is closed, where supported.
+                </p>
+                {webPushStatus.user ? (
+                  <div className="web-push-account-row">
+                    <span>
+                      Signed in as{' '}
+                      {webPushStatus.user.displayName ??
+                        webPushStatus.user.email ??
+                        'your SSO account'}
+                    </span>
+                    <button
+                      className="text-button"
+                      type="button"
+                      disabled={savingWebPushSettings}
+                      onClick={() => void signOutFromWebPush()}
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                ) : webPushStatus.authConfigured ? (
+                  <button
+                    className="secondary-action-button alarm-preview-button"
+                    type="button"
+                    disabled={!webPushStatusReady || savingWebPushSettings}
+                    onClick={signInToWebPush}
+                  >
+                    Sign in with SSO
+                  </button>
+                ) : null}
+                <label className="alarm-enable-control" htmlFor="web-push-enabled">
+                  <span>Enable push notifications for this browser</span>
+                  <input
+                    id="web-push-enabled"
+                    type="checkbox"
+                    aria-describedby="web-push-status"
+                    checked={webPushStatus.subscribed}
+                    disabled={
+                      !webPushStatusReady ||
+                      savingWebPushSettings ||
+                      !window.webPush ||
+                      (!webPushStatus.subscribed &&
+                        (!webPushStatus.supported ||
+                          !webPushStatus.authConfigured ||
+                          !webPushStatus.pushConfigured ||
+                          !webPushStatus.user ||
+                          webPushStatus.permission === 'denied'))
+                    }
+                    onChange={(event) =>
+                      void changeWebPushEnabled(event.target.checked)
+                    }
+                  />
+                </label>
+                <p
+                  id="web-push-status"
+                  className="timer-settings-caption"
+                  role="status"
+                >
+                  {!webPushStatus.supported
+                    ? 'Push notifications are unavailable in this browser or page context. Use a supported browser over HTTPS.'
+                    : !webPushStatus.authConfigured
+                      ? 'SSO is not configured on the push server.'
+                      : !webPushStatus.user
+                        ? 'Sign in with SSO before enabling push notifications.'
+                        : !webPushStatus.pushConfigured
+                          ? 'Push delivery is not configured on the server yet.'
+                          : webPushStatus.permission === 'denied'
+                            ? 'Notifications are blocked. Allow them for Pomora in your browser settings, then return here.'
+                            : webPushStatus.subscribed
+                              ? `This browser is subscribed. ${webPushStatus.subscriptionCount} browser${webPushStatus.subscriptionCount === 1 ? '' : 's'} are registered for your account.`
+                              : webPushStatus.permission === 'default'
+                                ? 'Permission has not been requested. Enabling this setting will ask the browser.'
+                                : 'Permission is granted. Enable this setting to subscribe this browser.'}
+                </p>
+                {webPushSettingsError && (
+                  <p className="timer-settings-feedback timer-settings-error" role="alert">
+                    {webPushSettingsError}
+                  </p>
+                )}
+              </section>
+            )}
+
             <div className="settings-divider" />
             <section className="spotify-settings-section" aria-labelledby="spotify-settings-title">
               <h3 id="spotify-settings-title">Spotify</h3>
-              <p>Create a Spotify app in the Developer Dashboard, then paste its client ID here. Your ID is stored locally on this device.</p>
-              <label htmlFor="client-id">Spotify client ID</label>
-              <input
-                id="client-id"
-                value={clientId}
-                onChange={(event) => setClientId(event.target.value)}
-                placeholder="Paste your client ID"
-                autoComplete="off"
-                spellCheck={false}
-              />
+              <p>
+                Pomora includes a default Spotify Client ID. To override it, set{' '}
+                <code>{window.pomoplayWebApp ? 'VITE_SPOTIFY_CLIENT_ID' : 'POMOPLAY_SPOTIFY_CLIENT_ID'}</code>{' '}
+                in your environment. No client secret is used.
+              </p>
               <div className="redirect-note">
                 <span className="redirect-check"><Check size={12} /></span>
-                <p>Set your app’s redirect URI to <code>http://127.0.0.1:8888/callback</code> in Spotify’s dashboard.</p>
+                {window.pomoplayWebApp ? (
+                  <p>
+                    Add this exact redirect URI to your Spotify app:{' '}
+                    <code>{connection?.redirectUri ?? `${window.location.origin}/callback`}</code>
+                  </p>
+                ) : (
+                  <p>
+                    Desktop authentication uses an available loopback port, for example{' '}
+                    <code>{'http://127.0.0.1:<port>/callback'}</code>.
+                  </p>
+                )}
               </div>
-              <button className="save-settings-button" disabled={busy || !clientId.trim()} onClick={() => void saveClientId()}>
-                {busy ? 'Saving…' : 'Save client ID'}
-              </button>
               <a className="dashboard-link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">
                 Open Spotify Developer Dashboard <ChevronRight size={14} />
               </a>

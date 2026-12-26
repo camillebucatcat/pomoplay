@@ -2,6 +2,11 @@ node_modules
 out
 release
 dist
+dist-web
+dist-server
+.env
+.env.*
+!.env.example
 .DS_Store
 *.log
 .history/

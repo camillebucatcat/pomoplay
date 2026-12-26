@@ -2,10 +2,18 @@ export interface SpotifyProfile {
   displayName: string
 }
 
+export const DEFAULT_SPOTIFY_CLIENT_ID = 'e7e5462dd566468db014b88fc39e924d'
+
+export function isValidSpotifyClientId(value: string): boolean {
+  return /^[A-Za-z0-9]{32}$/.test(value)
+}
+
 export interface SpotifyConnection {
   connected: boolean
   configured: boolean
+  configurationError?: string
   clientId?: string
+  redirectUri?: string
   profile?: SpotifyProfile
 }
 
@@ -168,6 +176,43 @@ export interface TimerSettingsApi {
 export interface AlarmSettingsApi {
   get(): Promise<AlarmSettings>
   save(settings: AlarmSettings): Promise<AlarmSettings>
+}
+
+export type WebPushPermission =
+  | 'default'
+  | 'granted'
+  | 'denied'
+  | 'unsupported'
+
+export interface WebPushUser {
+  email: string | null
+  displayName: string | null
+}
+
+export interface WebPushStatus {
+  supported: boolean
+  permission: WebPushPermission
+  authConfigured: boolean
+  pushConfigured: boolean
+  subscribed: boolean
+  subscriptionCount: number
+  user: WebPushUser | null
+}
+
+export interface WebPushTimerSchedule {
+  sessionId: string
+  mode: 'focus' | 'short' | 'long'
+  dueAt: number
+}
+
+export interface WebPushApi {
+  getStatus(): Promise<WebPushStatus>
+  signIn(): void
+  signOut(): Promise<WebPushStatus>
+  setEnabled(enabled: boolean): Promise<WebPushStatus>
+  scheduleTimer(schedule: WebPushTimerSchedule): Promise<boolean>
+  cancelTimer(sessionId: string): Promise<void>
+  completeTimer(sessionId: string): Promise<void>
 }
 
 export interface SpotifyApi {
