@@ -21,6 +21,7 @@ import {
   Plus,
   Pencil,
   RotateCcw,
+  Search,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -34,8 +35,10 @@ import { AlarmSoundService } from './alarm-sound-service'
 import {
   DEFAULT_ALARM_SETTINGS,
   DEFAULT_TIMER_SETTINGS,
+  FEATURED_SPOTIFY_PLAYLISTS,
   type AlarmSettings,
   type AlarmSound,
+  type SpotifyPlaylist,
   type TimerSettings,
 } from '../../shared/types'
 import type {
@@ -288,7 +291,7 @@ function WelcomeIllustration({ kind }: { kind: WelcomeArtworkKind }): React.JSX.
   return (
     <svg
       className={`welcome-artwork welcome-artwork-${kind}`}
-      viewBox="0 0 140 185"
+      viewBox="0 0 140 175"
       preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
     >
@@ -347,8 +350,7 @@ const WelcomeCard = memo(function WelcomeCard(): React.JSX.Element {
       <div className="welcome-copy welcome-message" key={message.id}>
         <span className="welcome-kicker">{message.kicker}</span>
         <h1>
-          {message.firstLine}<br />
-          {message.secondLine} <em>{message.emphasis}</em>
+          {message.firstLine} {message.secondLine} <em>{message.emphasis}</em>
         </h1>
         <p>{message.body}</p>
       </div>
@@ -439,6 +441,18 @@ function App(): React.JSX.Element {
   const [connection, setConnection] = useState<SpotifyConnection | null>(null)
   const [clientId, setClientId] = useState('')
   const [track, setTrack] = useState<SpotifyTrack | null>(null)
+  const [playlistSource, setPlaylistSource] = useState<'mine' | 'featured'>('featured')
+  const [myPlaylists, setMyPlaylists] = useState<SpotifyPlaylist[]>([])
+  const [myPlaylistsLoaded, setMyPlaylistsLoaded] = useState(false)
+  const [playlistsLoading, setPlaylistsLoading] = useState(false)
+  const [playlistsError, setPlaylistsError] = useState('')
+  const [playlistLoadAttempt, setPlaylistLoadAttempt] = useState(0)
+  const [playlistSearch, setPlaylistSearch] = useState('')
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null)
+  const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null)
+  const [volumePercent, setVolumePercent] = useState<number | null>(null)
+  const playlistRequestRef = useRef<Promise<SpotifyPlaylist[]> | null>(null)
+  const volumeRequestTimerRef = useRef<number | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -519,6 +533,12 @@ function App(): React.JSX.Element {
     alarmSoundService.dispose()
   }, [alarmSoundService])
 
+  useEffect(() => () => {
+    if (volumeRequestTimerRef.current !== null) {
+      window.clearTimeout(volumeRequestTimerRef.current)
+    }
+  }, [])
+
   useEffect(() => {
     void window.spotify.getConnection()
       .then((status) => {
@@ -527,6 +547,52 @@ function App(): React.JSX.Element {
       })
       .catch((cause: Error) => setError(cause.message))
   }, [])
+
+  useEffect(() => {
+    if (!connection?.connected) {
+      playlistRequestRef.current = null
+      setMyPlaylists([])
+      setMyPlaylistsLoaded(false)
+      setPlaylistsLoading(false)
+      setPlaylistsError('')
+      setPlaylistSource('featured')
+      setSelectedPlaylistId(null)
+      setVolumePercent(null)
+      if (volumeRequestTimerRef.current !== null) {
+        window.clearTimeout(volumeRequestTimerRef.current)
+        volumeRequestTimerRef.current = null
+      }
+      return
+    }
+    if (playlistSource !== 'mine' || myPlaylistsLoaded) return
+
+    let active = true
+    setPlaylistsLoading(true)
+    setPlaylistsError('')
+    const request = playlistRequestRef.current ?? window.spotify.getMyPlaylists()
+    playlistRequestRef.current = request
+    void request
+      .then((playlists) => {
+        if (!active) return
+        setMyPlaylists(playlists)
+        setMyPlaylistsLoaded(true)
+      })
+      .catch((cause: Error) => {
+        if (active) setPlaylistsError(cause.message)
+      })
+      .finally(() => {
+        if (playlistRequestRef.current === request) playlistRequestRef.current = null
+        if (active) setPlaylistsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [
+    connection?.connected,
+    myPlaylistsLoaded,
+    playlistLoadAttempt,
+    playlistSource,
+  ])
 
   useEffect(() => {
     let active = true
@@ -567,6 +633,7 @@ function App(): React.JSX.Element {
         const current = await window.spotify.getCurrentTrack()
         if (active) {
           setTrack(current)
+          setVolumePercent(current?.volumePercent ?? null)
           setError('')
         }
       } catch (cause) {
@@ -830,9 +897,37 @@ function App(): React.JSX.Element {
       await action()
       const current = await window.spotify.getCurrentTrack()
       setTrack(current)
+      setVolumePercent(current?.volumePercent ?? null)
     } catch (cause) {
       setError((cause as Error).message)
     }
+  }
+
+  const selectPlaylist = async (playlist: SpotifyPlaylist) => {
+    setPlayingPlaylistId(playlist.id)
+    setError('')
+    try {
+      await window.spotify.playPlaylist(playlist.uri)
+      setSelectedPlaylistId(playlist.id)
+      const current = await window.spotify.getCurrentTrack()
+      setTrack(current)
+      setVolumePercent(current?.volumePercent ?? null)
+    } catch (cause) {
+      setError((cause as Error).message)
+    } finally {
+      setPlayingPlaylistId(null)
+    }
+  }
+
+  const changeSpotifyVolume = (volume: number) => {
+    setVolumePercent(volume)
+    if (volumeRequestTimerRef.current !== null) {
+      window.clearTimeout(volumeRequestTimerRef.current)
+    }
+    volumeRequestTimerRef.current = window.setTimeout(() => {
+      volumeRequestTimerRef.current = null
+      void runPlayback(() => window.spotify.setVolume(volume))
+    }, 250)
   }
 
   const disconnectSpotify = async () => {
@@ -860,6 +955,14 @@ function App(): React.JSX.Element {
       : Math.floor(
           (sessionsInCycle / timerSettings.longBreakInterval) * SESSION_CYCLE_MARKERS,
         )
+  const availablePlaylists =
+    playlistSource === 'featured' ? FEATURED_SPOTIFY_PLAYLISTS : myPlaylists
+  const normalizedPlaylistSearch = playlistSearch.trim().toLocaleLowerCase()
+  const visiblePlaylists = availablePlaylists.filter((playlist) =>
+    `${playlist.name} ${playlist.description}`
+      .toLocaleLowerCase()
+      .includes(normalizedPlaylistSearch),
+  )
 
   return (
     <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7" data-mode={mode}>
@@ -882,6 +985,8 @@ function App(): React.JSX.Element {
       </header>
 
       <section className="workspace mx-auto grid w-full max-w-5xl gap-5 lg:grid-cols-[1.13fr_0.87fr]">
+        <WelcomeCard />
+
         <section className="timer-card panel">
           <div className="timer-card-top">
             <div className="eyebrow"><span className="status-dot" /> YOUR LITTLE FOCUS SPACE</div>
@@ -1015,8 +1120,6 @@ function App(): React.JSX.Element {
         </section>
 
         <aside className="side-column">
-          <WelcomeCard />
-
           <section className="music-card panel">
             <div className="music-heading">
               <div className="music-title">
@@ -1058,6 +1161,22 @@ function App(): React.JSX.Element {
                   <span className="playback-hint">Playing from your Spotify device</span>
                   <button className="playback-button" aria-label="Next track" onClick={() => void runPlayback(window.spotify.next)}><SkipForward size={16} fill="currentColor" /></button>
                 </div>
+                {volumePercent !== null && (
+                  <label className="spotify-volume-control">
+                    <Volume2 size={14} aria-hidden="true" />
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={volumePercent}
+                      aria-label="Spotify device volume"
+                      onChange={(event) =>
+                        changeSpotifyVolume(event.currentTarget.valueAsNumber)
+                      }
+                    />
+                    <output>{volumePercent}%</output>
+                  </label>
+                )}
               </div>
             ) : (
               <div className="connect-content">
@@ -1074,6 +1193,115 @@ function App(): React.JSX.Element {
                 )}
               </div>
             )}
+            {connection?.connected && (
+              <section className="playlist-picker" aria-label="Spotify playlists">
+                <div className="playlist-source-tabs" role="tablist" aria-label="Playlist source">
+                  <button
+                    className={`playlist-source-tab ${playlistSource === 'mine' ? 'active' : ''}`}
+                    type="button"
+                    role="tab"
+                    id="spotify-my-playlists-tab"
+                    aria-selected={playlistSource === 'mine'}
+                    aria-controls="spotify-playlists-panel"
+                    onClick={() => {
+                      setPlaylistSearch('')
+                      setPlaylistSource('mine')
+                    }}
+                  >
+                    My Playlists
+                  </button>
+                  <button
+                    className={`playlist-source-tab ${playlistSource === 'featured' ? 'active' : ''}`}
+                    type="button"
+                    role="tab"
+                    id="spotify-featured-playlists-tab"
+                    aria-selected={playlistSource === 'featured'}
+                    aria-controls="spotify-playlists-panel"
+                    onClick={() => {
+                      setPlaylistSearch('')
+                      setPlaylistSource('featured')
+                    }}
+                  >
+                    Featured
+                  </button>
+                </div>
+                {playlistSource === 'mine' && (
+                  <label className="playlist-search">
+                    <Search size={14} aria-hidden="true" />
+                    <input
+                      type="search"
+                      placeholder="Search my playlists"
+                      aria-label="Search my playlists"
+                      value={playlistSearch}
+                      onChange={(event) => setPlaylistSearch(event.currentTarget.value)}
+                    />
+                  </label>
+                )}
+                <div
+                  id="spotify-playlists-panel"
+                  role="tabpanel"
+                  aria-labelledby={
+                    playlistSource === 'mine'
+                      ? 'spotify-my-playlists-tab'
+                      : 'spotify-featured-playlists-tab'
+                  }
+                >
+                  {playlistSource === 'mine' && playlistsLoading ? (
+                    <div className="playlist-state" role="status">
+                      <span className="spinner" /> Loading your playlists…
+                    </div>
+                  ) : playlistSource === 'mine' && playlistsError ? (
+                    <div className="playlist-state playlist-state-error" role="alert">
+                      <span>{playlistsError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setPlaylistLoadAttempt((attempt) => attempt + 1)}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : visiblePlaylists.length > 0 ? (
+                    <div className="playlist-grid">
+                      {visiblePlaylists.map((playlist) => (
+                        <button
+                          key={playlist.id}
+                          className={`playlist-card ${selectedPlaylistId === playlist.id ? 'selected' : ''}`}
+                          type="button"
+                          aria-pressed={selectedPlaylistId === playlist.id}
+                          disabled={playingPlaylistId !== null}
+                          onClick={() => void selectPlaylist(playlist)}
+                        >
+                          {playlist.artworkUrl ? (
+                            <img
+                              src={playlist.artworkUrl}
+                              alt=""
+                              loading="lazy"
+                              className="playlist-artwork"
+                            />
+                          ) : (
+                            <span className="playlist-artwork playlist-artwork-empty">
+                              <Headphones size={16} />
+                            </span>
+                          )}
+                          <span className="playlist-copy">
+                            <strong>{playlist.name}</strong>
+                            <span>{playlist.description || 'Spotify playlist'}</span>
+                          </span>
+                          {playingPlaylistId === playlist.id && <span className="spinner" />}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="playlist-state">
+                      {playlistSource === 'mine' && myPlaylists.length === 0
+                        ? 'No playlists found in your Spotify library.'
+                        : 'No playlists match your search.'}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+            <p className="spotify-attribution">Playback is provided by Spotify.</p>
             {busy && connection?.configured && !connection?.connected && (
               <button className="cancel-auth" onClick={() => void window.spotify.cancelConnect()}>
                 <X size={13} /> Cancel sign in

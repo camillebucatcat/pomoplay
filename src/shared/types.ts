@@ -15,6 +15,73 @@ export interface SpotifyTrack {
   album: string
   artworkUrl?: string
   isPlaying: boolean
+  volumePercent?: number
+}
+
+export interface SpotifyPlaylist {
+  id: string
+  uri: string
+  name: string
+  description: string
+  artworkUrl?: string
+}
+
+export const FEATURED_SPOTIFY_PLAYLISTS: SpotifyPlaylist[] = [
+  {
+    id: '37i9dQZF1DWZeKCadgRdKQ',
+    uri: 'spotify:playlist:37i9dQZF1DWZeKCadgRdKQ',
+    name: 'Deep Focus',
+    description: 'Atmospheric soundscapes for deep concentration.',
+    artworkUrl: 'https://i.scdn.co/image/ab67706f000000026020f2f6476db518ef747da4',
+  },
+  {
+    id: '37i9dQZF1DWWQRwui0ExPn',
+    uri: 'spotify:playlist:37i9dQZF1DWWQRwui0ExPn',
+    name: 'Lo-Fi Beats',
+    description: 'Warm, mellow beats for steady focus.',
+    artworkUrl: 'https://i.scdn.co/image/ab67706f00000002266beb50b0032b0f140a749e',
+  },
+  {
+    id: '37i9dQZF1DX4sWSpwq3LiO',
+    uri: 'spotify:playlist:37i9dQZF1DX4sWSpwq3LiO',
+    name: 'Peaceful Piano',
+    description: 'Gentle piano pieces for a calmer work session.',
+    artworkUrl: 'https://i.scdn.co/image/ab67706f0000000270e1fb7db7b45809d6a80377',
+  },
+  {
+    id: '37i9dQZF1DX8Uebhn9wzrS',
+    uri: 'spotify:playlist:37i9dQZF1DX8Uebhn9wzrS',
+    name: 'Chill Lofi Study Beats',
+    description: 'Laid-back lo-fi rhythms for study and work.',
+    artworkUrl: 'https://i.scdn.co/image/ab67706f000000021498ddc160581579f9b55979',
+  },
+  {
+    id: '37i9dQZF1DX9sIqqvKsjG8',
+    uri: 'spotify:playlist:37i9dQZF1DX9sIqqvKsjG8',
+    name: 'Instrumental Study',
+    description: 'Instrumental music to keep distractions away.',
+    artworkUrl: 'https://i.scdn.co/image/ab67706f000000026cb530ab9aafafdaab62f4bb',
+  },
+  {
+    id: '37i9dQZF1DWV7EzJMK2FUI',
+    uri: 'spotify:playlist:37i9dQZF1DWV7EzJMK2FUI',
+    name: 'Jazz in the Background',
+    description: 'Soft jazz for an easy, unhurried flow.',
+    artworkUrl: 'https://i.scdn.co/image/ab67706f00000002472120b92edea982b5feb264',
+  },
+]
+
+export interface SpotifyPlaylistApiItem {
+  id: string
+  name: string
+  description: string | null
+  uri: string
+  images?: Array<{ url: string }>
+}
+
+export interface SpotifyPlaylistsPage {
+  items: SpotifyPlaylistApiItem[]
+  total: number
 }
 
 export interface PomodoroProject {
@@ -110,8 +177,11 @@ export interface SpotifyApi {
   cancelConnect(): Promise<void>
   disconnect(): Promise<void>
   getCurrentTrack(): Promise<SpotifyTrack | null>
+  getMyPlaylists(): Promise<SpotifyPlaylist[]>
+  playPlaylist(playlistUri: string): Promise<void>
   play(): Promise<void>
   pause(): Promise<void>
   next(): Promise<void>
   previous(): Promise<void>
+  setVolume(volumePercent: number): Promise<void>
 }

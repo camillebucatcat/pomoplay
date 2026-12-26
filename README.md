@@ -21,6 +21,8 @@ Open PomoPlay's settings, paste in the Spotify app's **client ID**, and choose *
 
 Spotify's current playback endpoints require an active Spotify playback device, and playback control may require Premium. Start Spotify on a device if PomoPlay reports that no playback device is available.
 
+The player can browse your Spotify playlists and a set of featured focus playlists. Playlist access requests Spotify's private and collaborative playlist scopes; if access is denied after an app update, disconnect and reconnect Spotify to approve the added permissions. Playback stays on your Spotify device, and device volume is adjustable when Spotify reports it.
+
 ## Timer settings
 
 Open **Settings** to customize Pomodoro, short-break, and long-break durations, as well as the number of completed focus sessions before a long break. Defaults are 25, 5, and 15 minutes, with a long break every 4 focus sessions. Timer and alarm preferences are saved locally and restored on launch; timer changes do not interrupt an in-progress session. Alarm settings let you enable completion sounds, choose and preview an original synthesized tone, and set its volume.
