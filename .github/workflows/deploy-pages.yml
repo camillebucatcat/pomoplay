@@ -40,7 +40,6 @@ jobs:
           GITHUB_PAGES: 'true'
           VITE_SPOTIFY_REDIRECT_URI: https://camillebucatcat.github.io/pomoplay/callback
           VITE_SPOTIFY_CLIENT_ID: ${{ vars.VITE_SPOTIFY_CLIENT_ID }}
-          VITE_WEB_PUSH_ENABLED: 'false'
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

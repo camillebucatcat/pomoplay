@@ -54,7 +54,7 @@ The web app uses Spotify Authorization Code with PKCE and performs token exchang
 
 ### GitHub Pages
 
-The GitHub repository is `camillebucatcat/pomoplay` and its default branch is `main`. The Pages build uses `/pomoplay/` as Vite's base path and includes a Pages-compatible route fallback for direct navigation, refreshes, and Spotify's `/callback`. The workflow disables backend-dependent push controls in this static deployment.
+The GitHub repository is `camillebucatcat/pomoplay` and its default branch is `main`. The Pages build uses `/pomoplay/` as Vite's base path and includes a Pages-compatible route fallback for direct navigation, refreshes, and Spotify's `/callback`.
 
 The workflow at `.github/workflows/deploy-pages.yml` builds and deploys `dist-web/` on pushes to `main` and on manual workflow dispatch. In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The first deployment requires that setting and a successful workflow run.
 
@@ -70,67 +70,15 @@ In the Spotify Developer Dashboard, add this exact redirect URI to the Spotify a
 https://camillebucatcat.github.io/pomoplay/callback
 ```
 
-The existing public default Spotify Client ID is used automatically. To override it for Pages, set the repository Actions variable `VITE_SPOTIFY_CLIENT_ID`; no Spotify client secret or other secret is needed in the web build. To test the Pages build locally, use `GITHUB_PAGES=true GITHUB_REPOSITORY=camillebucatcat/pomoplay VITE_SPOTIFY_REDIRECT_URI=https://camillebucatcat.github.io/pomoplay/callback VITE_WEB_PUSH_ENABLED=false npm run web:build`.
-
-GitHub Pages only hosts static files. SSO login, subscription management, durable timer scheduling, and Web Push delivery require the separately hosted Node/PostgreSQL backend described below; they are intentionally unavailable in the Pages build.
-
-### Web Push deployment
-
-Background push requires the self-hosted Node API and PostgreSQL backend. A static-only deployment (including GitHub Pages and the current Vercel static configuration) cannot run the durable timer dispatcher; use a continuously running Node host with PostgreSQL and serve the web app and `/api` from the same origin. For the self-hosted API, deploy Pomora at the origin root. Use HTTPS in production. Push delivery may be delayed or suppressed when a device is offline, in power-saving mode, or the browser has been force-quit.
-
-Copy `.env.example` to `.env` for the backend and configure:
-
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string. Use a private database and TLS where available. |
-| `WEB_ORIGIN` | Exact public web origin, e.g. `https://pomora.example` (no trailing slash). |
-| `OIDC_ISSUER_URL` | OIDC issuer URL from your identity provider. |
-| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Server-side OIDC client credentials; never use `VITE_` names for these. |
-| `OIDC_REDIRECT_URI` | Register this exact URL at the provider; defaults to `${WEB_ORIGIN}/api/auth/callback`. |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Web Push VAPID key pair. The private key stays on the backend. |
-| `VAPID_SUBJECT` | Contact URI, typically `mailto:admin@your-domain.example`. |
-| `PUSH_SUBSCRIPTION_ENCRYPTION_KEY` | Base64-encoded 32-byte key used for AES-256-GCM encryption of stored subscription credentials. |
-| `PORT` | Backend listen port; defaults to `3000`. |
-| `TRUST_PROXY` | Optional comma-separated trusted proxy addresses when running behind a reverse proxy. |
-
-Generate fresh VAPID keys and the subscription-encryption key; keep all private values in the server's secret manager:
-
-```sh
-npx web-push generate-vapid-keys
-openssl rand -base64 32
-```
-
-Back up the subscription-encryption key securely; rotating it requires re-encrypting existing stored subscriptions before replacing the key.
-
-In the OIDC provider, register the redirect URI exactly as configured above. For local development, set `WEB_ORIGIN=http://127.0.0.1:5173` and use `http://127.0.0.1:5173/api/auth/callback`. The backend reads `.env`; Vite can continue to read `.env.local` for public `VITE_*` settings.
-
-Run local development with PostgreSQL and configured server variables in one terminal:
-
-```sh
-npm run api:dev
-```
-
-Then start the web app in a second terminal:
-
-```sh
-npm run web:dev
-```
-
-Build both the web app and API with:
-
-```sh
-npm run web:push:build
-```
-
-This writes the static client to `dist-web/` and the API to `dist-server/`. In production, set `NODE_ENV=production`, `WEB_ORIGIN` to the HTTPS origin, and start `npm run start` from the deployment directory containing both build outputs. Keep the process running so the database-backed dispatcher can deliver due notifications. Use an OIDC provider, private PostgreSQL instance, HTTPS reverse proxy, and secret storage appropriate for your deployment; never put OIDC, VAPID-private, or subscription-encryption secrets in frontend variables.
+The existing public default Spotify Client ID is used automatically. To override it for Pages, set the repository Actions variable `VITE_SPOTIFY_CLIENT_ID`; no Spotify client secret or other secret is needed in the web build. To test the Pages build locally, use `GITHUB_PAGES=true GITHUB_REPOSITORY=camillebucatcat/pomoplay VITE_SPOTIFY_REDIRECT_URI=https://camillebucatcat.github.io/pomoplay/callback npm run web:build`.
 
 ### Static web build
 
-Build and preview the web client without the push backend with:
+Build and preview the web client with:
 
 ```sh
 npm run web:build
 npm run web:preview
 ```
 
-The production files are written to `dist-web/`. This is useful for previewing the client or deploying the non-push web app; it does not provide background push delivery by itself.
+The production files are written to `dist-web/`. The web app is fully static and needs no backend.
