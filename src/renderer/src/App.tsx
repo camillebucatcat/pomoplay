@@ -1115,7 +1115,7 @@ function App(): React.JSX.Element {
       data-mode={mode}
       data-fullscreen={isFullscreen || undefined}
     >
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
+      <header className="mx-auto flex w-full max-w-7xl items-center justify-between">
         <a className="brand" href="#" aria-label="PomoPlay home">
           <img className="brand-mark" src={brandLogo} alt="" />
           <span className="brand-name">pomo<span>play</span></span>
@@ -1133,7 +1133,7 @@ function App(): React.JSX.Element {
         </div>
       </header>
 
-      <section className="workspace mx-auto grid w-full max-w-5xl gap-5 lg:grid-cols-[1.13fr_0.87fr]">
+      <section className="workspace mx-auto grid w-full max-w-7xl gap-5 lg:grid-cols-[1.13fr_0.87fr]">
         <WelcomeCard />
 
         <section
@@ -1556,7 +1556,7 @@ function App(): React.JSX.Element {
         {workItemsPanel}
       </section>
 
-      <footer className="page-footer mx-auto w-full max-w-5xl">
+      <footer className="page-footer mx-auto w-full max-w-7xl">
         <span>Made for slower, more thoughtful days.</span>
         <span className="footer-flower">✳</span>
       </footer>
