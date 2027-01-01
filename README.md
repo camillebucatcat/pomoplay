@@ -42,6 +42,21 @@ npm run build
 npm run package
 ```
 
+> **Note: code signing**
+>
+> The installers are not signed with a paid developer certificate, so macOS and Windows warn when they are first opened:
+>
+> - **macOS:** open the app once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+> - **Windows:** if SmartScreen shows “Windows protected your PC”, choose **More info**, then **Run anyway**.
+>
+> Removing these warnings requires an Apple Developer ID certificate with notarization, and a Windows code-signing certificate.
+>
+> Without a Developer ID certificate, a plain `npm run package` produces a macOS app with a broken signature, which macOS can report as “damaged”. Build the DMGs with ad-hoc signing instead, using Node 22 (`nvm use`):
+>
+> ```sh
+> npm run build && npx electron-builder --mac dmg --arm64 --x64 -c.mac.identity=- -c.mac.hardenedRuntime=false
+> ```
+
 ## Web app
 
 The browser app is a separate Vite entry that reuses the React dashboard and styles without loading Electron. Start it with:
