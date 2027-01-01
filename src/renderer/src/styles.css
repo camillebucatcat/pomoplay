@@ -581,6 +581,22 @@ html.reordering, html.reordering * { cursor: grabbing !important; user-select: n
 }
 .callback-return-button:hover { background: #5b6d52; }
 
+/* Fullscreen timer. Everything else is hidden, not unmounted, to keep its state. */
+.app-shell[data-fullscreen] { min-height: 100dvh; padding: 0; }
+.app-shell[data-fullscreen] > :not(.workspace, .error-toast),
+.app-shell[data-fullscreen] .workspace > :not(.timer-card),
+.app-shell[data-fullscreen] :is(.mode-tabs, .timer-task-control, .session-message) { display: none; }
+.app-shell[data-fullscreen] .workspace { display: flex; max-width: none; flex-direction: column; padding: 0; }
+.app-shell[data-fullscreen] .timer-card.panel { flex: 1; min-height: 100dvh; padding: 20px clamp(16px, 4vw, 40px); border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.app-shell[data-fullscreen] .timer-card-top { position: relative; justify-content: center; min-height: 36px; }
+.app-shell[data-fullscreen] .eyebrow { padding-inline: 44px; font-size: clamp(16px, 2.6vmin, 24px); text-transform: uppercase; }
+.app-shell[data-fullscreen] .subtle-button { position: absolute; top: 0; right: 0; width: 36px; height: 36px; border-radius: 11px; }
+/* Auto margins centre the timer and fall back to scrolling on very short screens. */
+.app-shell[data-fullscreen] .timer-face { container-type: inline-size; width: clamp(170px, min(86vw, 100dvh - 230px), 720px); flex-shrink: 0; margin: auto 0 clamp(16px, 4dvh, 44px); }
+.app-shell[data-fullscreen] .timer-time { font-size: 25cqi; letter-spacing: -.055em; }
+.app-shell[data-fullscreen] .timer-caption { font-size: clamp(11px, 3.6cqi, 20px); }
+.app-shell[data-fullscreen] .session-footer { width: auto; justify-content: center; margin: clamp(14px, 3dvh, 32px) 0 auto; padding: 0; border: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell::before, .app-shell::after, .app-shell .panel, .ring-progress {
     transition-duration: .01ms;

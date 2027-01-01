@@ -19,6 +19,8 @@ import {
   GripVertical,
   Headphones,
   ListTodo,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Plus,
@@ -55,6 +57,8 @@ import {
 } from '../../shared/types'
 import { reorderProjects, reorderTasks } from '../../shared/work-order'
 import { useDragReorder } from './use-drag-reorder'
+import { useFullscreen } from './use-fullscreen'
+import { useSpaceShortcut } from './use-space-shortcut'
 import type {
   PomodoroProject,
   PomodoroTask,
@@ -448,6 +452,9 @@ function App(): React.JSX.Element {
     DEFAULT_TIMER_SETTINGS.focusMinutes * 60,
   )
   const [isRunning, setIsRunning] = useState(false)
+  const { isFullscreen, toggleFullscreen } = useFullscreen()
+  const startButtonRef = useRef<HTMLButtonElement>(null)
+  useSpaceShortcut(startButtonRef)
   const [completedSessions, setCompletedSessions] = useState(0)
   const [workItemsData, setWorkItemsData] = useState<WorkItemsSnapshot>({
     projects: [],
@@ -1103,7 +1110,11 @@ function App(): React.JSX.Element {
   )
 
   return (
-    <main className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7" data-mode={mode}>
+    <main
+      className="app-shell min-h-screen px-5 py-5 sm:px-8 sm:py-7"
+      data-mode={mode}
+      data-fullscreen={isFullscreen || undefined}
+    >
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
         <a className="brand" href="#" aria-label="PomoPlay home">
           <img className="brand-mark" src={brandLogo} alt="" />
@@ -1125,9 +1136,30 @@ function App(): React.JSX.Element {
       <section className="workspace mx-auto grid w-full max-w-5xl gap-5 lg:grid-cols-[1.13fr_0.87fr]">
         <WelcomeCard />
 
-        <section className="timer-card panel">
+        <section
+          className="timer-card panel"
+          // Clicked buttons here do not take focus, so Space stays with the timer.
+          onMouseDown={(event) => {
+            if ((event.target as Element).closest('button')) event.preventDefault()
+          }}
+        >
           <div className="timer-card-top">
-            <div className="eyebrow"><span className="status-dot" /> YOUR LITTLE FOCUS SPACE</div>
+            <div className="eyebrow" role="status">
+              <span className="status-dot" />
+              {isFullscreen
+                ? mode === 'focus' ? 'Focus session' : MODE_LABELS[mode]
+                : 'YOUR LITTLE FOCUS SPACE'}
+            </div>
+            <button
+              type="button"
+              className="icon-button subtle-button"
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              title={isFullscreen ? 'Exit fullscreen (F or Esc)' : 'Fullscreen (F)'}
+              aria-keyshortcuts="F"
+            >
+              {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
           </div>
 
           <div className="mode-tabs" role="tablist" aria-label="Pomodoro mode">
@@ -1199,7 +1231,10 @@ function App(): React.JSX.Element {
               <RotateCcw size={17} />
             </button>
             <button
+              ref={startButtonRef}
               className="start-button"
+              title={isRunning ? 'Pause (Space)' : 'Start (Space)'}
+              aria-keyshortcuts="Space"
               disabled={!settingsReady}
               onClick={() => {
                 if (isRunning) {
