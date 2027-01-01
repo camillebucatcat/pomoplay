@@ -67,7 +67,9 @@ npm run web:dev
 
 Create a Spotify app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and add the exact web callback URL (`http://127.0.0.1:5173/callback` for local development). For a deployed site, add `https://your-domain.example/callback` and configure the same URL as `VITE_SPOTIFY_REDIRECT_URI`.
 
-Copy `.env.example` to `.env.local` if you want to override the default with `VITE_SPOTIFY_CLIENT_ID`. The client ID is public OAuth configuration; never put a client secret in a `VITE_*` variable or in this app. The redirect URI defaults to `/callback` relative to the configured Vite base path when `VITE_SPOTIFY_REDIRECT_URI` is unset.
+URLs are set per Vite mode and selected automatically: `npm run web:dev` reads `.env.development`, while `npm run web:build` and `npm run web:preview` read `.env.production`. The base path is taken from the path of `VITE_APP_URL`. Both files are committed and hold public values only. Variables set in the shell or CI take precedence over them.
+
+Copy `.env.example` to `.env.local` if you want to override the default with `VITE_SPOTIFY_CLIENT_ID`. The client ID is public OAuth configuration; never put a client secret in a `VITE_*` variable or in this app.
 
 The web app uses Spotify Authorization Code with PKCE and performs token exchange and refresh directly in the browser without a client secret. Browser session tokens are kept in `sessionStorage` and cleared when the browser session ends or Spotify is disconnected. Unlike Electron's OS-keychain-backed storage, browser storage is accessible to scripts running on the app's origin; deploy only over HTTPS, protect the app against script injection, and do not use browser storage as a substitute for server-side secret storage.
 
@@ -89,7 +91,7 @@ In the Spotify Developer Dashboard, add this exact redirect URI to the Spotify a
 https://camillebucatcat.github.io/pomoplay/callback
 ```
 
-The existing public default Spotify Client ID is used automatically. To override it for Pages, set the repository Actions variable `VITE_SPOTIFY_CLIENT_ID`; no Spotify client secret or other secret is needed in the web build. To test the Pages build locally, use `GITHUB_PAGES=true GITHUB_REPOSITORY=camillebucatcat/pomoplay VITE_SPOTIFY_REDIRECT_URI=https://camillebucatcat.github.io/pomoplay/callback npm run web:build`.
+The existing public default Spotify Client ID is used automatically. To override it for Pages, set the repository Actions variable `VITE_SPOTIFY_CLIENT_ID`; no Spotify client secret or other secret is needed in the web build. To check the Pages build locally, run `npm run web:build && npm run web:preview` and open the `/pomoplay/` URL it prints. Spotify sign-in does not work in that preview, because the redirect URI points at the deployed site.
 
 ### Static web build
 

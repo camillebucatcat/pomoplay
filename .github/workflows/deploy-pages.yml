@@ -37,8 +37,6 @@ jobs:
       - name: Build web app
         run: npm run web:build
         env:
-          GITHUB_PAGES: 'true'
-          VITE_SPOTIFY_REDIRECT_URI: https://camillebucatcat.github.io/pomoplay/callback
           VITE_SPOTIFY_CLIENT_ID: ${{ vars.VITE_SPOTIFY_CLIENT_ID }}
 
       - name: Upload Pages artifact
