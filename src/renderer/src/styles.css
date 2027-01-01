@@ -186,7 +186,7 @@ a.track-name:hover, a.track-artist:hover, .spotify-attribution a:hover { text-de
 .spotify-device-select { display: flex; align-items: center; gap: 8px; color: #92978a; font-size: 12px; }
 .spotify-device-select span { flex-shrink: 0; }
 .spotify-device-select select { min-width: 0; flex: 1; height: 30px; padding: 0 8px; border: 1px solid #eeede6; border-radius: 9px; background: rgba(255,255,255,.72); color: #62685c; font-size: 12px; }
-.spotify-fallback { margin-top: 9px; padding: 10px 11px; border: 1px solid #eeede6; border-radius: 10px; background: #f6f7f2; color: #7f8377; font-size: 12px; line-height: 1.55; }
+.spotify-fallback { margin-top: 9px; padding: 10px 11px; border: 1px solid #eadbd2; border-radius: 12px; background: #fffaf7; color: #7f8377; font-size: 12px; line-height: 1.55; }
 .spotify-fallback p { margin: 0 0 8px; }
 .spotify-fallback button { border: 0; padding: 0; background: transparent; color: #68785e; font-size: 12px; font-weight: 620; }
 .spotify-attribution a { color: inherit; }
