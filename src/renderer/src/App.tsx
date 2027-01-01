@@ -35,6 +35,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
+import { ConfirmDialog, type Confirmation } from './confirm-dialog'
 import brandLogo from './assets/pomoplay-logo.png'
 import { AlarmSoundService } from './alarm-sound-service'
 import { SpotifyDevicePicker } from './spotify-device-picker'
@@ -1799,6 +1800,7 @@ function WorkItemsPanel({
   const [saving, setSaving] = useState(false)
   const [filterProjectId, setFilterProjectId] = useState<string | null>(null)
   const [editor, setEditor] = useState<WorkItemEditor>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   // Kept for the session only, and independent for each project.
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set())
   const [projectName, setProjectName] = useState('')
@@ -1934,37 +1936,39 @@ function WorkItemsPanel({
     }
   }
 
-  const deleteProject = async (project: PomodoroProject) => {
-    if (
-      !window.confirm(
-        `Delete "${project.name}"? Its tasks will be kept without a project.`,
-      )
-    ) {
-      return
-    }
-    try {
-      onDataChange(await window.workItems.deleteProject(project.id))
-      setFilterProjectId((current) =>
-        current === project.id ? null : current,
-      )
-    } catch (cause) {
-      onError((cause as Error).message)
-    }
+  const deleteProject = (project: PomodoroProject) => {
+    setConfirmation({
+      title: 'Delete project?',
+      message: `Delete "${project.name}"? Its tasks will be kept without a project.`,
+      confirmLabel: 'Delete project',
+      onConfirm: async () => {
+        try {
+          onDataChange(await window.workItems.deleteProject(project.id))
+          setFilterProjectId((current) =>
+            current === project.id ? null : current,
+          )
+        } catch (cause) {
+          onError((cause as Error).message)
+        }
+      },
+    })
   }
 
-  const clearAllDone = async () => {
+  const clearAllDone = () => {
     if (doneTaskCount === 0) return
-    const confirmation = window.confirm(
-      `Permanently delete all ${doneTaskCount} completed ${doneTaskCount === 1 ? 'task' : 'tasks'}? Active tasks and their progress will not be changed.`,
-    )
-    if (!confirmation) return
-
-    try {
-      onDataChange(await window.workItems.clearCompletedTasks())
-      setTaskView('active')
-    } catch (cause) {
-      onError((cause as Error).message)
-    }
+    setConfirmation({
+      title: 'Clear completed tasks?',
+      message: `Permanently delete all ${doneTaskCount} completed ${doneTaskCount === 1 ? 'task' : 'tasks'}? Active tasks and their progress will not be changed.`,
+      confirmLabel: 'Clear all done',
+      onConfirm: async () => {
+        try {
+          onDataChange(await window.workItems.clearCompletedTasks())
+          setTaskView('active')
+        } catch (cause) {
+          onError((cause as Error).message)
+        }
+      },
+    })
   }
 
   const renderTask = (task: PomodoroTask) => {
@@ -2062,7 +2066,7 @@ function WorkItemsPanel({
           <button
             className="clear-done-button"
             disabled={doneTaskCount === 0 || saving}
-            onClick={() => void clearAllDone()}
+            onClick={clearAllDone}
           >
             <Trash2 size={14} /> <span>Clear All Done</span>
           </button>
@@ -2128,7 +2132,7 @@ function WorkItemsPanel({
                     className="project-action-icon"
                     aria-label={`Delete ${project.name}`}
                     title={`Delete ${project.name}`}
-                    onClick={() => void deleteProject(project)}
+                    onClick={() => deleteProject(project)}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -2370,6 +2374,17 @@ function WorkItemsPanel({
             </button>
           </form>
         </div>
+      )}
+
+      {confirmation && (
+        <ConfirmDialog
+          {...confirmation}
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => {
+            setConfirmation(null)
+            confirmation.onConfirm()
+          }}
+        />
       )}
     </section>
   )
