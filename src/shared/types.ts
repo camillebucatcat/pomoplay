@@ -198,6 +198,11 @@ export interface AlarmSettingsApi {
   save(settings: AlarmSettings): Promise<AlarmSettings>
 }
 
+export interface SpotifyAppStatus {
+  running: boolean
+  computerName: string
+}
+
 export interface SpotifyApi {
   getConnection(): Promise<SpotifyConnection>
   setClientId(clientId: string): Promise<void>
@@ -214,4 +219,7 @@ export interface SpotifyApi {
   setVolume(volumePercent: number): Promise<void>
   getDevices(): Promise<SpotifyDevice[]>
   transferPlayback(deviceId: string): Promise<void>
+  // Desktop only: the browser can't see or open local apps.
+  getAppStatus?(): Promise<SpotifyAppStatus>
+  openApp?(activate: boolean): Promise<void>
 }

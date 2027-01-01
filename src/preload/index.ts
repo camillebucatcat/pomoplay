@@ -25,6 +25,8 @@ const spotify: SpotifyApi = {
   getDevices: () => ipcRenderer.invoke('spotify:get-devices'),
   transferPlayback: (deviceId) =>
     ipcRenderer.invoke('spotify:transfer-playback', deviceId),
+  getAppStatus: () => ipcRenderer.invoke('spotify:get-app-status'),
+  openApp: (activate) => ipcRenderer.invoke('spotify:open-app', activate),
 }
 
 contextBridge.exposeInMainWorld('spotify', spotify)

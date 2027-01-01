@@ -9,6 +9,7 @@ import {
 } from 'electron'
 import { join } from 'node:path'
 import { AlarmSettingsService } from './alarm-settings-service'
+import { getSpotifyAppStatus, openSpotifyApp } from './spotify-app'
 import { SpotifyService } from './spotify-service'
 import { TimerSettingsService } from './timer-settings-service'
 import { WorkItemsService } from './work-items-service'
@@ -98,6 +99,8 @@ function registerSpotifyHandlers(): void {
     }
     return spotify.transferPlayback(deviceId)
   })
+  handleAppIpc('spotify:get-app-status', () => getSpotifyAppStatus())
+  handleAppIpc('spotify:open-app', (activate) => openSpotifyApp(activate === true))
 }
 
 function registerWorkItemsHandlers(): void {

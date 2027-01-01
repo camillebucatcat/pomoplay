@@ -5,12 +5,14 @@ interface SpotifyDevicePickerProps {
   devices: SpotifyDevice[]
   onSelect: (deviceId: string) => void
   onRefresh: () => void
+  hideFallback?: boolean
 }
 
 export function SpotifyDevicePicker({
   devices,
   onSelect,
   onRefresh,
+  hideFallback = false,
 }: SpotifyDevicePickerProps) {
   const activeDevice = devices.find((device) => device.isActive)
 
@@ -35,7 +37,7 @@ export function SpotifyDevicePicker({
           </select>
         </label>
       )}
-      {!activeDevice && (
+      {!activeDevice && !hideFallback && (
         <div className="spotify-fallback" role="status">
           <p>
             PomoPlay controls Spotify but can’t play audio itself.{' '}
