@@ -1776,6 +1776,8 @@ function WorkItemsPanel({
 
   const activeTaskCount = data.tasks.filter((task) => !task.completed).length
   const doneTaskCount = data.tasks.filter((task) => task.completed).length
+  // Sidebar counts follow the To do / Done tab, whichever project is selected.
+  const viewTaskCount = taskView === 'done' ? doneTaskCount : activeTaskCount
   const filteredTasks = useMemo(() => {
     return data.tasks.filter(
       (task) =>
@@ -2050,10 +2052,12 @@ function WorkItemsPanel({
               onClick={() => setFilterProjectId(null)}
             >
               <span className="project-filter-dot all-projects-dot" />
-              All projects <span>{filteredTasks.length}</span>
+              All projects <span>{viewTaskCount}</span>
             </button>
             {data.projects.map((project) => {
-              const taskCount = filteredTasks.filter((task) => task.projectId === project.id).length
+              const taskCount = data.tasks.filter(
+                (task) => task.projectId === project.id && task.completed === (taskView === 'done'),
+              ).length
               return (
                 <div
                   className="project-filter-group sortable"
