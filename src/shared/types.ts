@@ -116,6 +116,7 @@ export interface PomodoroProject {
   id: string
   name: string
   createdAt: string
+  order: number
 }
 
 export interface PomodoroTask {
@@ -128,6 +129,7 @@ export interface PomodoroTask {
   completed: boolean
   createdAt: string
   updatedAt: string
+  order: number
 }
 
 export interface WorkItemsSnapshot {
@@ -177,6 +179,8 @@ export interface PomodoroTaskInput {
 
 export interface WorkItemsApi {
   getData(): Promise<WorkItemsSnapshot>
+  reorderProjects(orderedIds: string[]): Promise<WorkItemsSnapshot>
+  reorderTasks(orderedIds: string[]): Promise<WorkItemsSnapshot>
   createProject(name: string): Promise<WorkItemsSnapshot>
   updateProject(id: string, name: string): Promise<WorkItemsSnapshot>
   deleteProject(id: string): Promise<WorkItemsSnapshot>

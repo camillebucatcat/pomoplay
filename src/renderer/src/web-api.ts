@@ -21,6 +21,12 @@ import {
   type WorkItemsApi,
   type WorkItemsSnapshot,
 } from '../../shared/types'
+import {
+  renumberWorkItems,
+  reorderProjects,
+  reorderTasks,
+  sortWorkItems,
+} from '../../shared/work-order'
 
 const STORAGE_KEYS = {
   workItems: 'pomoplay.web.work-items.v1',
@@ -228,13 +234,26 @@ class BrowserWorkItemsService implements WorkItemsApi {
     return this.run(async () => cloneSnapshot(await this.load()))
   }
 
+  reorderProjects(orderedIds: string[]): Promise<WorkItemsSnapshot> {
+    return this.mutate((current) => reorderProjects(current, orderedIds))
+  }
+
+  reorderTasks(orderedIds: string[]): Promise<WorkItemsSnapshot> {
+    return this.mutate((current) => reorderTasks(current, orderedIds))
+  }
+
   createProject(name: string): Promise<WorkItemsSnapshot> {
     const normalizedName = validateProjectName(name)
     return this.mutate((current) => ({
       ...current,
       projects: [
         ...current.projects,
-        { id: crypto.randomUUID(), name: normalizedName, createdAt: new Date().toISOString() },
+        {
+          id: crypto.randomUUID(),
+          name: normalizedName,
+          createdAt: new Date().toISOString(),
+          order: current.projects.length,
+        },
       ],
     }))
   }
@@ -280,6 +299,7 @@ class BrowserWorkItemsService implements WorkItemsApi {
         completed: false,
         createdAt: now,
         updatedAt: now,
+        order: current.tasks.length,
       }
       return { ...current, tasks: [...current.tasks, task] }
     })
@@ -365,7 +385,7 @@ class BrowserWorkItemsService implements WorkItemsApi {
     update: (current: WorkItemsSnapshot) => WorkItemsSnapshot,
   ): Promise<WorkItemsSnapshot> {
     return this.run(async () => {
-      const next = update(await this.load())
+      const next = renumberWorkItems(update(await this.load()))
       writeStorage(localStorage, STORAGE_KEYS.workItems, JSON.stringify(next))
       this.data = next
       return cloneSnapshot(next)
@@ -386,7 +406,7 @@ class BrowserWorkItemsService implements WorkItemsApi {
     if (!isWorkItemsSnapshot(candidate)) {
       throw new Error('Saved project and task data has an invalid format.')
     }
-    this.data = candidate
+    this.data = sortWorkItems(candidate)
     return this.data
   }
 

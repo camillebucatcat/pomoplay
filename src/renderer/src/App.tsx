@@ -11,10 +11,12 @@ import {
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   CircleAlert,
   ChevronRight,
   CircleHelp,
   FolderPlus,
+  GripVertical,
   Headphones,
   ListTodo,
   Pause,
@@ -51,6 +53,8 @@ import {
   type SpotifyPlaylist,
   type TimerSettings,
 } from '../../shared/types'
+import { reorderProjects, reorderTasks } from '../../shared/work-order'
+import { useDragReorder } from './use-drag-reorder'
 import type {
   PomodoroProject,
   PomodoroTask,
@@ -1760,6 +1764,8 @@ function WorkItemsPanel({
   const [saving, setSaving] = useState(false)
   const [filterProjectId, setFilterProjectId] = useState<string | null>(null)
   const [editor, setEditor] = useState<WorkItemEditor>(null)
+  // Kept for the session only, and independent for each project.
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set())
   const [projectName, setProjectName] = useState('')
   const [taskForm, setTaskForm] = useState<PomodoroTaskInput>({
     name: '',
@@ -1777,6 +1783,61 @@ function WorkItemsPanel({
         (filterProjectId === null || task.projectId === filterProjectId),
     )
   }, [data.tasks, filterProjectId, taskView])
+
+  // Show the new order right away, then save it. A failed save reloads what is stored.
+  const saveOrder = async (
+    reorder: (data: WorkItemsSnapshot, orderedIds: string[]) => WorkItemsSnapshot,
+    save: (orderedIds: string[]) => Promise<WorkItemsSnapshot>,
+    orderedIds: string[],
+  ) => {
+    onError('')
+    try {
+      onDataChange(reorder(data, orderedIds))
+      onDataChange(await save(orderedIds))
+    } catch (cause) {
+      onError((cause as Error).message)
+      try {
+        onDataChange(await window.workItems.getData())
+      } catch {
+        // The original error is already shown.
+      }
+    }
+  }
+
+  const projectSort = useDragReorder({
+    ids: data.projects.map((project) => project.id),
+    onReorder: (orderedIds) =>
+      void saveOrder(reorderProjects, (ids) => window.workItems.reorderProjects(ids), orderedIds),
+  })
+
+  const taskSort = useDragReorder({
+    ids: filteredTasks.map((task) => task.id),
+    groupOf: (id) => data.tasks.find((task) => task.id === id)?.projectId ?? null,
+    onReorder: (orderedIds) =>
+      void saveOrder(reorderTasks, (ids) => window.workItems.reorderTasks(ids), orderedIds),
+  })
+
+  // Under All projects, tasks sit beneath their project. A project with no task in the
+  // current view is left out of this list only; its data and its own view are unaffected.
+  const visibleProjects = data.projects.filter((project) =>
+    filteredTasks.some((task) => task.projectId === project.id),
+  )
+  const grouped = filterProjectId === null && data.projects.length > 0 && filteredTasks.length > 0
+
+  // Hidden projects keep their positions when the visible ones are reordered.
+  const groupSort = useDragReorder({
+    ids: visibleProjects.map((project) => project.id),
+    onReorder: (orderedIds) =>
+      void saveOrder(reorderProjects, (ids) => window.workItems.reorderProjects(ids), orderedIds),
+  })
+
+  const toggleCollapsed = (key: string) => {
+    setCollapsedGroups((current) => {
+      const next = new Set(current)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  }
 
   const openProjectEditor = (project?: PomodoroProject) => {
     setProjectName(project?.name ?? '')
@@ -1869,6 +1930,89 @@ function WorkItemsPanel({
     }
   }
 
+  const renderTask = (task: PomodoroTask) => {
+    const project = data.projects.find((item) => item.id === task.projectId)
+    return (
+      <article
+        className={`task-row sortable ${task.completed ? 'completed' : ''}`}
+        key={task.id}
+        {...taskSort.itemProps(task.id)}
+      >
+        <button
+          type="button"
+          className="drag-handle"
+          aria-label={`Reorder ${task.name}. Use the up and down arrow keys.`}
+          title="Drag to reorder within its project"
+          {...taskSort.handleProps(task.id)}
+        >
+          <GripVertical size={14} />
+        </button>
+        <button
+          className={`task-complete-button ${task.completed ? 'checked' : ''}`}
+          aria-label={task.completed ? `Restore ${task.name} to active tasks` : `Complete ${task.name}`}
+          aria-pressed={task.completed}
+          title={task.completed ? 'Restore task' : 'Mark task done'}
+          disabled={task.id === lockedTaskId}
+          onClick={() => void toggleTask(task.id)}
+        >
+          {task.completed ? <RotateCcw size={12} /> : <Check size={13} />}
+        </button>
+        <div className="task-main">
+          <div className="task-title-line">
+            <h3>{task.name}</h3>
+            {project && !grouped && <span className="task-project-tag">{project.name}</span>}
+            {!project && task.projectId && <span className="task-project-tag orphaned">Unassigned</span>}
+            {task.completed && <span className="task-done-tag">Completed</span>}
+          </div>
+          {task.notes && <p className="task-notes">{task.notes}</p>}
+          <div className="task-meta">
+            <span>
+              <CheckCircle2 size={13} />
+              {task.completedPomodoros}/{task.estimatedPomodoros} Pomodoros
+            </span>
+          </div>
+          <div
+            className="task-progress"
+            role="progressbar"
+            aria-label={`${task.name} Pomodoro progress`}
+            aria-valuemin={0}
+            aria-valuemax={task.estimatedPomodoros}
+            aria-valuenow={Math.min(task.completedPomodoros, task.estimatedPomodoros)}
+            aria-valuetext={`${task.completedPomodoros} of ${task.estimatedPomodoros} Pomodoros completed`}
+          >
+            <span
+              style={{
+                width: `${Math.min(
+                  100,
+                  (task.completedPomodoros / task.estimatedPomodoros) * 100,
+                )}%`,
+              }}
+            />
+          </div>
+        </div>
+        <div className="task-row-actions">
+          <button
+            className="project-action-icon"
+            aria-label={`Edit ${task.name}`}
+            title={`Edit ${task.name}`}
+            onClick={() => openTaskEditor(task)}
+          >
+            <Pencil size={14} />
+          </button>
+          <button
+            className="project-action-icon delete-task-button"
+            aria-label={`Delete ${task.name}`}
+            title={`Delete ${task.name}`}
+            disabled={task.id === lockedTaskId || (taskView === 'done' && saving)}
+            onClick={() => void deleteTask(task.id)}
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </article>
+    )
+  }
+
   return (
     <section className="work-panel panel lg:col-span-2" aria-labelledby="work-title">
       <div className="work-panel-header">
@@ -1900,7 +2044,7 @@ function WorkItemsPanel({
             <span>Projects</span>
             <span className="project-count">{data.projects.length}</span>
           </div>
-          <div className="project-filters">
+          <div className="project-filters" ref={projectSort.listRef}>
             <button
               className={`project-filter ${filterProjectId === null ? 'active' : ''}`}
               onClick={() => setFilterProjectId(null)}
@@ -1911,7 +2055,20 @@ function WorkItemsPanel({
             {data.projects.map((project) => {
               const taskCount = filteredTasks.filter((task) => task.projectId === project.id).length
               return (
-                <div className="project-filter-group" key={project.id}>
+                <div
+                  className="project-filter-group sortable"
+                  key={project.id}
+                  {...projectSort.itemProps(project.id)}
+                >
+                  <button
+                    type="button"
+                    className="drag-handle"
+                    aria-label={`Reorder ${project.name}. Use the up and down arrow keys.`}
+                    title="Drag to reorder"
+                    {...projectSort.handleProps(project.id)}
+                  >
+                    <GripVertical size={13} />
+                  </button>
                   <button
                     className={`project-filter ${filterProjectId === project.id ? 'active' : ''}`}
                     onClick={() => setFilterProjectId(project.id)}
@@ -1962,9 +2119,81 @@ function WorkItemsPanel({
             </button>
           </div>
 
-          <div className="task-list" aria-live="polite">
+          <div className="task-list" aria-live="polite" ref={taskSort.listRef}>
             {loading ? (
               <div className="task-empty"><span className="spinner" /> Loading your tasks…</div>
+            ) : grouped ? (
+              <div ref={groupSort.listRef}>
+                {visibleProjects.map((project) => {
+                  const tasks = filteredTasks.filter((task) => task.projectId === project.id)
+                  const collapsed = collapsedGroups.has(project.id)
+                  const bodyId = `task-group-${project.id}`
+                  return (
+                    <section
+                      className="task-group sortable"
+                      key={project.id}
+                      aria-label={project.name}
+                      {...groupSort.itemProps(project.id)}
+                    >
+                      <div className="task-group-heading">
+                        <button
+                          type="button"
+                          className="drag-handle"
+                          aria-label={`Reorder project ${project.name}. Use the up and down arrow keys.`}
+                          title="Drag to reorder projects"
+                          {...groupSort.handleProps(project.id)}
+                        >
+                          <GripVertical size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="task-group-toggle"
+                          aria-expanded={!collapsed}
+                          aria-controls={bodyId}
+                          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${project.name}`}
+                          title={collapsed ? 'Expand tasks' : 'Collapse tasks'}
+                          onClick={() => toggleCollapsed(project.id)}
+                        >
+                          {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                        </button>
+                        <h3>{project.name}</h3>
+                        <span>{tasks.length}</span>
+                      </div>
+                      <div
+                        id={bodyId}
+                        className={`task-group-body ${collapsed ? 'collapsed' : ''}`}
+                        inert={collapsed}
+                      >
+                        <div>{tasks.map(renderTask)}</div>
+                      </div>
+                    </section>
+                  )
+                })}
+                {filteredTasks.some((task) => task.projectId === null) && (
+                  <section className="task-group" aria-label="No project">
+                    <div className="task-group-heading">
+                      <button
+                        type="button"
+                        className="task-group-toggle"
+                        aria-expanded={!collapsedGroups.has('none')}
+                        aria-controls="task-group-none"
+                        aria-label={`${collapsedGroups.has('none') ? 'Expand' : 'Collapse'} tasks without a project`}
+                        onClick={() => toggleCollapsed('none')}
+                      >
+                        {collapsedGroups.has('none') ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                      </button>
+                      <h3>No project</h3>
+                    </div>
+                    <div
+                      id="task-group-none"
+                      className={`task-group-body ${collapsedGroups.has('none') ? 'collapsed' : ''}`}
+                      inert={collapsedGroups.has('none')}
+                    >
+                      <div>{filteredTasks.filter((task) => task.projectId === null).map(renderTask)}</div>
+                    </div>
+                  </section>
+                )}
+              </div>
             ) : filteredTasks.length === 0 ? (
               <div className="task-empty">
                 <span className="task-empty-icon">
@@ -1988,75 +2217,7 @@ function WorkItemsPanel({
                 </div>
               </div>
             ) : (
-              filteredTasks.map((task) => {
-                const project = data.projects.find((item) => item.id === task.projectId)
-                return (
-                  <article className={`task-row ${task.completed ? 'completed' : ''}`} key={task.id}>
-                    <button
-                      className={`task-complete-button ${task.completed ? 'checked' : ''}`}
-                      aria-label={task.completed ? `Restore ${task.name} to active tasks` : `Complete ${task.name}`}
-                      aria-pressed={task.completed}
-                      title={task.completed ? 'Restore task' : 'Mark task done'}
-                      disabled={task.id === lockedTaskId}
-                      onClick={() => void toggleTask(task.id)}
-                    >
-                      {task.completed ? <RotateCcw size={12} /> : <Check size={13} />}
-                    </button>
-                    <div className="task-main">
-                      <div className="task-title-line">
-                        <h3>{task.name}</h3>
-                        {project && <span className="task-project-tag">{project.name}</span>}
-                        {!project && task.projectId && <span className="task-project-tag orphaned">Unassigned</span>}
-                        {task.completed && <span className="task-done-tag">Completed</span>}
-                      </div>
-                      {task.notes && <p className="task-notes">{task.notes}</p>}
-                      <div className="task-meta">
-                        <span>
-                          <CheckCircle2 size={13} />
-                          {task.completedPomodoros}/{task.estimatedPomodoros} Pomodoros
-                        </span>
-                      </div>
-                      <div
-                        className="task-progress"
-                        role="progressbar"
-                        aria-label={`${task.name} Pomodoro progress`}
-                        aria-valuemin={0}
-                        aria-valuemax={task.estimatedPomodoros}
-                        aria-valuenow={Math.min(task.completedPomodoros, task.estimatedPomodoros)}
-                        aria-valuetext={`${task.completedPomodoros} of ${task.estimatedPomodoros} Pomodoros completed`}
-                      >
-                        <span
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              (task.completedPomodoros / task.estimatedPomodoros) * 100,
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <div className="task-row-actions">
-                      <button
-                        className="project-action-icon"
-                        aria-label={`Edit ${task.name}`}
-                        title={`Edit ${task.name}`}
-                        onClick={() => openTaskEditor(task)}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        className="project-action-icon delete-task-button"
-                        aria-label={`Delete ${task.name}`}
-                        title={`Delete ${task.name}`}
-                        disabled={task.id === lockedTaskId || (taskView === 'done' && saving)}
-                        onClick={() => void deleteTask(task.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </article>
-                )
-              })
+              filteredTasks.map(renderTask)
             )}
           </div>
         </section>
