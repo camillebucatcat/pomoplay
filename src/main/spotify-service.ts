@@ -80,6 +80,7 @@ export class SpotifyService {
   }
 
   async initialize(): Promise<void> {
+    let shouldReEncrypt = false
     let savedClientId = ''
     try {
       const settings = JSON.parse(await readFile(this.settingsPath, 'utf8')) as {
@@ -104,18 +105,21 @@ export class SpotifyService {
 
     try {
       const encrypted = await readFile(this.tokenPath)
-      if (!safeStorage.isEncryptionAvailable()) {
+      if (!(await safeStorage.isAsyncEncryptionAvailable())) {
         throw new Error('Secure token storage is unavailable on this device.')
       }
-      this.tokens = JSON.parse(
-        safeStorage.decryptString(encrypted),
-      ) as TokenSet
+      const decrypted = await safeStorage.decryptStringAsync(encrypted)
+      this.tokens = JSON.parse(decrypted.result) as TokenSet
+      shouldReEncrypt = decrypted.shouldReEncrypt
     } catch (error) {
       if (isMissingFile(error)) return
       this.tokens = null
       await this.deleteTokenFile()
       throw new Error('Could not read the encrypted Spotify session.', { cause: error })
     }
+
+    // Outside the try above so a failed re-save does not delete a readable session.
+    if (shouldReEncrypt) await this.saveTokens()
   }
 
   async getConnection(): Promise<{
@@ -461,8 +465,9 @@ export class SpotifyService {
   }
 
   private async saveTokens(): Promise<void> {
-    if (!this.tokens) return
-    if (!safeStorage.isEncryptionAvailable()) {
+    const tokens = this.tokens
+    if (!tokens) return
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) {
       this.tokens = null
       throw new Error('Secure token storage is unavailable on this device.')
     }
@@ -473,11 +478,10 @@ export class SpotifyService {
       this.tokens = null
       throw new Error('The system keychain is unavailable; Spotify tokens were not saved.')
     }
-    await writeFile(
-      this.tokenPath,
-      safeStorage.encryptString(JSON.stringify(this.tokens)),
-      { mode: 0o600 },
-    )
+    const encrypted = await safeStorage.encryptStringAsync(JSON.stringify(tokens))
+    // The session may have been cleared or replaced while encrypting.
+    if (this.tokens !== tokens) return
+    await writeFile(this.tokenPath, encrypted, { mode: 0o600 })
   }
 
   private async clearSession(): Promise<void> {
