@@ -105,6 +105,12 @@ function registerSpotifyHandlers(): void {
 
 function registerWorkItemsHandlers(): void {
   handleAppIpc('work-items:get-data', () => workItems.getData())
+  handleAppIpc('work-items:reorder-projects', (ids) =>
+    workItems.reorderProjects(parseIdList(ids)),
+  )
+  handleAppIpc('work-items:reorder-tasks', (ids) =>
+    workItems.reorderTasks(parseIdList(ids)),
+  )
   handleAppIpc('work-items:create-project', (name) => {
     if (typeof name !== 'string') throw new Error('Enter a valid project name.')
     return workItems.createProject(name)
@@ -155,6 +161,13 @@ function registerAlarmSettingsHandlers(): void {
   handleAppIpc('alarm-settings:save', (settings) =>
     alarmSettings.saveSettings(settings),
   )
+}
+
+function parseIdList(ids: unknown): string[] {
+  if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) {
+    throw new Error('Enter a valid order.')
+  }
+  return ids
 }
 
 function parseTaskInput(input: unknown): PomodoroTaskInput {

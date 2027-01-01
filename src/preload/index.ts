@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('spotify', spotify)
 
 const workItems: WorkItemsApi = {
   getData: () => ipcRenderer.invoke('work-items:get-data'),
+  reorderProjects: (ids) => ipcRenderer.invoke('work-items:reorder-projects', ids),
+  reorderTasks: (ids) => ipcRenderer.invoke('work-items:reorder-tasks', ids),
   createProject: (name) => ipcRenderer.invoke('work-items:create-project', name),
   updateProject: (id, name) =>
     ipcRenderer.invoke('work-items:update-project', id, name),

@@ -7,6 +7,12 @@ import type {
   PomodoroTaskInput,
   WorkItemsSnapshot,
 } from '../shared/types'
+import {
+  renumberWorkItems,
+  reorderProjects,
+  reorderTasks,
+  sortWorkItems,
+} from '../shared/work-order'
 
 const MAX_PROJECT_NAME_LENGTH = 100
 const MAX_TASK_NAME_LENGTH = 200
@@ -39,13 +45,26 @@ export class WorkItemsService {
     return this.operationQueue.then(() => this.snapshot())
   }
 
+  reorderProjects(orderedIds: string[]): Promise<WorkItemsSnapshot> {
+    return this.mutate((current) => reorderProjects(current, orderedIds))
+  }
+
+  reorderTasks(orderedIds: string[]): Promise<WorkItemsSnapshot> {
+    return this.mutate((current) => reorderTasks(current, orderedIds))
+  }
+
   createProject(name: string): Promise<WorkItemsSnapshot> {
     const normalizedName = validateName(name, MAX_PROJECT_NAME_LENGTH, 'project')
     return this.mutate((current) => ({
       ...current,
       projects: [
         ...current.projects,
-        { id: randomUUID(), name: normalizedName, createdAt: new Date().toISOString() },
+        {
+          id: randomUUID(),
+          name: normalizedName,
+          createdAt: new Date().toISOString(),
+          order: current.projects.length,
+        },
       ],
     }))
   }
@@ -91,6 +110,7 @@ export class WorkItemsService {
         completed: false,
         createdAt: now,
         updatedAt: now,
+        order: current.tasks.length,
       }
       return { ...current, tasks: [...current.tasks, task] }
     })
@@ -174,7 +194,7 @@ export class WorkItemsService {
     update: (current: WorkItemsSnapshot) => WorkItemsSnapshot,
   ): Promise<WorkItemsSnapshot> {
     const operation = this.operationQueue.then(async () => {
-      const next = update(this.data)
+      const next = renumberWorkItems(update(this.data))
       await this.persist(next)
       this.data = next
       return this.snapshot()
@@ -320,7 +340,10 @@ function migrateWorkItemsSnapshot(
   if (!isWorkItemsSnapshot(candidate)) {
     throw new Error('Stored project and task data has an invalid format.')
   }
-  return { snapshot: candidate, migrated }
+  const needsOrder = [...candidate.projects, ...candidate.tasks].some(
+    (item) => !Number.isInteger(item.order),
+  )
+  return { snapshot: sortWorkItems(candidate), migrated: migrated || needsOrder }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
