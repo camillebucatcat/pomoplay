@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleHelp,
-  ExternalLink,
   FolderPlus,
   Headphones,
   ListTodo,
@@ -1007,12 +1006,6 @@ function App(): React.JSX.Element {
       .toLocaleLowerCase()
       .includes(normalizedPlaylistSearch),
   )
-  const selectedPlaylist = [...FEATURED_SPOTIFY_PLAYLISTS, ...myPlaylists].find(
-    (playlist) => playlist.id === selectedPlaylistId,
-  )
-  const openSpotifyUrl = selectedPlaylist
-    ? `${SPOTIFY_WEB_URL}/playlist/${selectedPlaylist.id}`
-    : SPOTIFY_WEB_URL
   const workItemsPanel = (
     <WorkItemsPanel
       data={workItemsData}
@@ -1275,7 +1268,6 @@ function App(): React.JSX.Element {
                 {devices && (
                   <SpotifyDevicePicker
                     devices={devices}
-                    openUrl={openSpotifyUrl}
                     onSelect={(deviceId) => void selectDevice(deviceId)}
                     onRefresh={() => void refreshDevices()}
                   />
@@ -1366,43 +1358,32 @@ function App(): React.JSX.Element {
                   ) : visiblePlaylists.length > 0 ? (
                     <div className="playlist-grid">
                       {visiblePlaylists.map((playlist) => (
-                        <div className="playlist-row" key={playlist.id}>
-                          <button
-                            className={`playlist-card ${selectedPlaylistId === playlist.id ? 'selected' : ''}`}
-                            type="button"
-                            aria-pressed={selectedPlaylistId === playlist.id}
-                            disabled={playingPlaylistId !== null}
-                            onClick={() => void selectPlaylist(playlist)}
-                          >
-                            {playlist.artworkUrl ? (
-                              <img
-                                src={playlist.artworkUrl}
-                                alt=""
-                                loading="lazy"
-                                className="playlist-artwork"
-                              />
-                            ) : (
-                              <span className="playlist-artwork playlist-artwork-empty">
-                                <Headphones size={16} />
-                              </span>
-                            )}
-                            <span className="playlist-copy">
-                              <strong>{playlist.name}</strong>
-                              <span>{playlist.description || 'Spotify playlist'}</span>
+                        <button
+                          key={playlist.id}
+                          className={`playlist-card ${selectedPlaylistId === playlist.id ? 'selected' : ''}`}
+                          type="button"
+                          aria-pressed={selectedPlaylistId === playlist.id}
+                          disabled={playingPlaylistId !== null}
+                          onClick={() => void selectPlaylist(playlist)}
+                        >
+                          {playlist.artworkUrl ? (
+                            <img
+                              src={playlist.artworkUrl}
+                              alt=""
+                              loading="lazy"
+                              className="playlist-artwork"
+                            />
+                          ) : (
+                            <span className="playlist-artwork playlist-artwork-empty">
+                              <Headphones size={16} />
                             </span>
-                            {playingPlaylistId === playlist.id && <span className="spinner" />}
-                          </button>
-                          <a
-                            className="playlist-link"
-                            href={`${SPOTIFY_WEB_URL}/playlist/${playlist.id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Open ${playlist.name} on Spotify`}
-                            title="Open on Spotify"
-                          >
-                            <ExternalLink size={14} aria-hidden="true" />
-                          </a>
-                        </div>
+                          )}
+                          <span className="playlist-copy">
+                            <strong>{playlist.name}</strong>
+                            <span>{playlist.description || 'Spotify playlist'}</span>
+                          </span>
+                          {playingPlaylistId === playlist.id && <span className="spinner" />}
+                        </button>
                       ))}
                     </div>
                   ) : (

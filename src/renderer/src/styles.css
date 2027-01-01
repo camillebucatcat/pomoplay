@@ -121,7 +121,7 @@ button:disabled { cursor: not-allowed; opacity: .65; }
 .decor-sparkle { position: absolute; color: #c8b991; font-size: 17px; }
 .sparkle-a { right: 21px; top: 23px; }
 .sparkle-b { right: 138px; top: 62px; font-size: 26px; }
-.music-card { border-radius: 22px; padding: 22px 21px 17px; min-height: 225px; }
+.music-card { flex-shrink: 0; border-radius: 22px; padding: 22px 21px 17px; min-height: 225px; }
 .music-heading, .music-title { display: flex; align-items: center; }
 .music-heading { justify-content: space-between; }
 .music-title { gap: 11px; }
@@ -188,14 +188,7 @@ a.track-name:hover, a.track-artist:hover, .spotify-attribution a:hover { text-de
 .spotify-device-select select { min-width: 0; flex: 1; height: 30px; padding: 0 8px; border: 1px solid #eeede6; border-radius: 9px; background: rgba(255,255,255,.72); color: #62685c; font-size: 12px; }
 .spotify-fallback { margin-top: 9px; padding: 10px 11px; border: 1px solid #eeede6; border-radius: 10px; background: #f6f7f2; color: #7f8377; font-size: 12px; line-height: 1.55; }
 .spotify-fallback p { margin: 0 0 8px; }
-.spotify-fallback div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.spotify-open-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 1px solid #e4e6dc; border-radius: 9px; background: #fff; color: #616d57; font-weight: 620; text-decoration: none; }
-.spotify-open-link:hover { border-color: #d1d8c8; }
 .spotify-fallback button { border: 0; padding: 0; background: transparent; color: #68785e; font-size: 12px; font-weight: 620; }
-.playlist-row { display: flex; min-width: 0; align-items: center; gap: 4px; }
-.playlist-row .playlist-card { flex: 1; }
-.playlist-link { display: grid; flex-shrink: 0; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #929787; }
-.playlist-link:hover { background: #f3f4ef; color: #53614c; }
 .spotify-attribution a { color: inherit; }
 .spotify-attribution { margin: 12px 0 0; color: #a4a69c; font-size: 12px; text-align: center; }
 .tip-card { display: flex; align-items: flex-start; gap: 10px; padding: 3px 4px; }

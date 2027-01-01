@@ -19,7 +19,7 @@ PomoPlay includes a default Spotify Client ID, so you can choose **Connect Spoti
 
 Electron's callback uses an available loopback port (`http://127.0.0.1:<port>/callback`); the port is selected when connecting. Spotify supports dynamic ports for loopback redirects. For web, register the exact web callback URL as described below.
 
-PomoPlay is a remote control: audio plays in Spotify on one of your devices, and playback control may require Premium. The player shows the active device and lets you switch between available ones. When none is active, it offers an **Open in Spotify** link.
+PomoPlay is a remote control: audio plays in Spotify on one of your devices, and playback control may require Premium. The player shows the active device and lets you switch between available ones. When none is active, it explains that Spotify needs to be open on a device.
 
 The player can browse your Spotify playlists and a set of featured focus playlists. Playlist access requests Spotify's private and collaborative playlist scopes; if access is denied after an app update, disconnect and reconnect Spotify to approve the added permissions. Playback stays on your Spotify device, and device volume is adjustable when Spotify reports it.
 

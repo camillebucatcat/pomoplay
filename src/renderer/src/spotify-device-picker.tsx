@@ -1,16 +1,14 @@
-import { ExternalLink, MonitorSpeaker } from 'lucide-react'
+import { MonitorSpeaker } from 'lucide-react'
 import type { SpotifyDevice } from '../../shared/types'
 
 interface SpotifyDevicePickerProps {
   devices: SpotifyDevice[]
-  openUrl: string
   onSelect: (deviceId: string) => void
   onRefresh: () => void
 }
 
 export function SpotifyDevicePicker({
   devices,
-  openUrl,
   onSelect,
   onRefresh,
 }: SpotifyDevicePickerProps) {
@@ -46,9 +44,6 @@ export function SpotifyDevicePicker({
               : 'Open Spotify on a device and start playing, then come back here.'}
           </p>
           <div>
-            <a className="spotify-open-link" href={openUrl} target="_blank" rel="noreferrer">
-              Open in Spotify <ExternalLink size={13} aria-hidden="true" />
-            </a>
             <button type="button" onClick={onRefresh}>Check again</button>
           </div>
         </div>
