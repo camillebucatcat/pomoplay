@@ -4,6 +4,8 @@ import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, safeStorage } from 'electron'
 import type {
+  SpotifyDevice,
+  SpotifyDevicesResponse,
   SpotifyPlaylist,
   SpotifyPlaylistsPage,
   SpotifyProfile,
@@ -33,9 +35,11 @@ interface SpotifyPlayback {
   }
   item: {
     name: string
+    external_urls?: { spotify?: string }
     artists: Array<{ name: string }>
     album: {
       name: string
+      external_urls?: { spotify?: string }
       images?: Array<{ url: string }>
     }
   } | null
@@ -271,6 +275,8 @@ export class SpotifyService {
         artists: playback.item.artists.map((artist) => artist.name),
         album: playback.item.album.name,
         artworkUrl: playback.item.album.images?.[0]?.url,
+        trackUrl: playback.item.external_urls?.spotify,
+        albumUrl: playback.item.album.external_urls?.spotify,
         isPlaying: playback.is_playing,
         ...(typeof playback.device?.volume_percent === 'number'
           ? { volumePercent: playback.device.volume_percent }
@@ -354,10 +360,30 @@ export class SpotifyService {
     )
   }
 
+  async getDevices(): Promise<SpotifyDevice[]> {
+    const response = await this.request<SpotifyDevicesResponse>('/me/player/devices')
+    // Devices without an ID cannot be targeted by the Web API.
+    return response.devices.flatMap((device) =>
+      device.id
+        ? [{
+            id: device.id,
+            name: device.name,
+            type: device.type,
+            isActive: device.is_active,
+            isRestricted: device.is_restricted,
+          }]
+        : [],
+    )
+  }
+
+  async transferPlayback(deviceId: string): Promise<void> {
+    await this.playerCommand('PUT', '/me/player', { device_ids: [deviceId] })
+  }
+
   private async playerCommand(
     method: 'PUT' | 'POST',
     path: string,
-    body?: Record<string, string>,
+    body?: Record<string, string | string[]>,
   ): Promise<void> {
     try {
       await this.request(
@@ -378,13 +404,11 @@ export class SpotifyService {
         if (error.message.toLowerCase().includes('premium')) {
           throw new Error('Spotify playback control requires a Premium account.')
         }
-        throw new Error(
-          'No Spotify playback device is available. Open Spotify on one of your devices and try again.',
-        )
+        throw new Error('Spotify doesn’t allow that action right now on this device or for this content.')
       }
       if (isNoPlayback(error)) {
         throw new Error(
-          'No Spotify playback device is available. Open Spotify on one of your devices and try again.',
+          'No active Spotify device. Choose one in the player, or open Spotify on a device and try again.',
         )
       }
       throw error
@@ -397,14 +421,14 @@ export class SpotifyService {
     responseMode: 'json' | 'none' = 'json',
   ): Promise<T> {
     const token = await this.getValidToken()
-    const response = await fetch(`${API_ENDPOINT}${path}`, {
+    const response = await reachSpotify(`${API_ENDPOINT}${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${token}`, ...init.headers },
     })
     if (response.status === 401) {
       await this.refreshToken()
       const retryToken = await this.getValidToken()
-      const retry = await fetch(`${API_ENDPOINT}${path}`, {
+      const retry = await reachSpotify(`${API_ENDPOINT}${path}`, {
         ...init,
         headers: { Authorization: `Bearer ${retryToken}`, ...init.headers },
       })
@@ -756,6 +780,14 @@ function renderCallbackErrorPage(appIconDataUrl: string, message: string): strin
     </body>
     </html>
   `
+}
+
+async function reachSpotify(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (cause) {
+    throw new Error('Couldn’t reach Spotify. Check your internet connection and try again.', { cause })
+  }
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {

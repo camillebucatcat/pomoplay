@@ -22,6 +22,9 @@ const spotify: SpotifyApi = {
   previous: () => ipcRenderer.invoke('spotify:previous'),
   setVolume: (volumePercent) =>
     ipcRenderer.invoke('spotify:set-volume', volumePercent),
+  getDevices: () => ipcRenderer.invoke('spotify:get-devices'),
+  transferPlayback: (deviceId) =>
+    ipcRenderer.invoke('spotify:transfer-playback', deviceId),
 }
 
 contextBridge.exposeInMainWorld('spotify', spotify)

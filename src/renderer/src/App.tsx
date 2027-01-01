@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleHelp,
+  ExternalLink,
   FolderPlus,
   Headphones,
   ListTodo,
@@ -32,6 +33,7 @@ import {
 } from 'lucide-react'
 import brandLogo from './assets/pomoplay-logo.png'
 import { AlarmSoundService } from './alarm-sound-service'
+import { SpotifyDevicePicker } from './spotify-device-picker'
 import {
   DEFAULT_ALARM_SETTINGS,
   DEFAULT_TIMER_SETTINGS,
@@ -46,6 +48,7 @@ import type {
   PomodoroTask,
   PomodoroTaskInput,
   SpotifyConnection,
+  SpotifyDevice,
   SpotifyProfile,
   SpotifyTrack,
   WorkItemsSnapshot,
@@ -56,6 +59,9 @@ type SessionMode = 'focus' | 'short' | 'long'
 type TimerSettingsForm = Record<keyof TimerSettings, string>
 
 const SESSION_CYCLE_MARKERS = 4
+const SPOTIFY_WEB_URL = 'https://open.spotify.com'
+// Devices are refreshed less often than the track to limit API requests.
+const DEVICE_REFRESH_TICKS = 5
 const SETTINGS_FEEDBACK_TIMEOUT_MS = 20_000
 const ALARM_SOUND_OPTIONS: { value: AlarmSound; label: string }[] = [
   { value: 'gentle-bell', label: 'Gentle Bell' },
@@ -450,6 +456,8 @@ function App(): React.JSX.Element {
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null)
   const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null)
   const [volumePercent, setVolumePercent] = useState<number | null>(null)
+  // null until the first successful load, so the fallback does not flash.
+  const [devices, setDevices] = useState<SpotifyDevice[] | null>(null)
   const playlistRequestRef = useRef<Promise<SpotifyPlaylist[]> | null>(null)
   const volumeRequestTimerRef = useRef<number | null>(null)
   const [error, setError] = useState('')
@@ -622,9 +630,26 @@ function App(): React.JSX.Element {
     }
   }, [selectedTaskId, workItemsData.tasks])
 
+  const refreshDevices = async () => {
+    try {
+      setDevices(await window.spotify.getDevices())
+    } catch (cause) {
+      setError((cause as Error).message)
+    }
+  }
+
+  // Returns to the Connect button when Spotify has ended the session.
+  const checkSession = async () => {
+    const status = await window.spotify.getConnection()
+    if (status.connected) return
+    setConnection(status)
+    setError('Your Spotify session has expired. Connect again.')
+  }
+
   useEffect(() => {
     if (!connection?.connected) {
       setTrack(null)
+      setDevices(null)
       return
     }
     let active = true
@@ -637,14 +662,29 @@ function App(): React.JSX.Element {
           setError('')
         }
       } catch (cause) {
-        if (active) setError((cause as Error).message)
+        if (!active) return
+        setError((cause as Error).message)
+        // A failed check leaves the original error visible.
+        void checkSession().catch(() => {})
       }
     }
-    void updateTrack()
-    const interval = window.setInterval(() => void updateTrack(), 6000)
+    let ticks = 0
+    // Coming back from the Spotify app should show its device right away.
+    const refreshNow = () => {
+      void updateTrack()
+      void refreshDevices()
+    }
+    refreshNow()
+    const interval = window.setInterval(() => {
+      ticks += 1
+      void updateTrack()
+      if (ticks % DEVICE_REFRESH_TICKS === 0) void refreshDevices()
+    }, 6000)
+    window.addEventListener('focus', refreshNow)
     return () => {
       active = false
       window.clearInterval(interval)
+      window.removeEventListener('focus', refreshNow)
     }
   }, [connection?.connected])
 
@@ -920,6 +960,20 @@ function App(): React.JSX.Element {
     }, 250)
   }
 
+  const selectDevice = async (deviceId: string) => {
+    setError('')
+    try {
+      await window.spotify.transferPlayback(deviceId)
+      // Spotify can take a moment to report the transfer, so show it right away.
+      setDevices((current) =>
+        current?.map((device) => ({ ...device, isActive: device.id === deviceId })) ?? null,
+      )
+    } catch (cause) {
+      setError((cause as Error).message)
+      await refreshDevices()
+    }
+  }
+
   const disconnectSpotify = async () => {
     setBusy(true)
     try {
@@ -953,6 +1007,12 @@ function App(): React.JSX.Element {
       .toLocaleLowerCase()
       .includes(normalizedPlaylistSearch),
   )
+  const selectedPlaylist = [...FEATURED_SPOTIFY_PLAYLISTS, ...myPlaylists].find(
+    (playlist) => playlist.id === selectedPlaylistId,
+  )
+  const openSpotifyUrl = selectedPlaylist
+    ? `${SPOTIFY_WEB_URL}/playlist/${selectedPlaylist.id}`
+    : SPOTIFY_WEB_URL
   const workItemsPanel = (
     <WorkItemsPanel
       data={workItemsData}
@@ -1147,13 +1207,23 @@ function App(): React.JSX.Element {
               <div className="track-area">
                 <div className="track-card">
                   {track?.artworkUrl ? (
-                    <img className="album-art" src={track.artworkUrl} alt={`${track.album} album cover`} />
+                    <a href={track.albumUrl ?? SPOTIFY_WEB_URL} target="_blank" rel="noreferrer" aria-label={`Open ${track.album} on Spotify`}>
+                      <img className="album-art" src={track.artworkUrl} alt={`${track.album} album cover`} />
+                    </a>
                   ) : (
                     <div className="album-placeholder"><Volume2 size={20} /></div>
                   )}
                   <div className="track-copy">
-                    <span className="track-name">{track?.name ?? 'Nothing playing right now'}</span>
-                    <span className="track-artist">{track ? `${track.artists.join(', ')} · ${track.album}` : 'Choose something soothing on Spotify'}</span>
+                    {track?.trackUrl ? (
+                      <a className="track-name" href={track.trackUrl} target="_blank" rel="noreferrer" title="Open on Spotify">{track.name}</a>
+                    ) : (
+                      <span className="track-name">{track?.name ?? 'Nothing playing right now'}</span>
+                    )}
+                    {track?.albumUrl ? (
+                      <a className="track-artist" href={track.albumUrl} target="_blank" rel="noreferrer" title="Open album on Spotify">{`${track.artists.join(', ')} · ${track.album}`}</a>
+                    ) : (
+                      <span className="track-artist">{track ? `${track.artists.join(', ')} · ${track.album}` : 'Choose something soothing on Spotify'}</span>
+                    )}
                   </div>
                   <button
                     className="play-track-button"
@@ -1201,6 +1271,14 @@ function App(): React.JSX.Element {
                     />
                     <output>{volumePercent}%</output>
                   </label>
+                )}
+                {devices && (
+                  <SpotifyDevicePicker
+                    devices={devices}
+                    openUrl={openSpotifyUrl}
+                    onSelect={(deviceId) => void selectDevice(deviceId)}
+                    onRefresh={() => void refreshDevices()}
+                  />
                 )}
               </div>
             ) : (
@@ -1288,32 +1366,43 @@ function App(): React.JSX.Element {
                   ) : visiblePlaylists.length > 0 ? (
                     <div className="playlist-grid">
                       {visiblePlaylists.map((playlist) => (
-                        <button
-                          key={playlist.id}
-                          className={`playlist-card ${selectedPlaylistId === playlist.id ? 'selected' : ''}`}
-                          type="button"
-                          aria-pressed={selectedPlaylistId === playlist.id}
-                          disabled={playingPlaylistId !== null}
-                          onClick={() => void selectPlaylist(playlist)}
-                        >
-                          {playlist.artworkUrl ? (
-                            <img
-                              src={playlist.artworkUrl}
-                              alt=""
-                              loading="lazy"
-                              className="playlist-artwork"
-                            />
-                          ) : (
-                            <span className="playlist-artwork playlist-artwork-empty">
-                              <Headphones size={16} />
+                        <div className="playlist-row" key={playlist.id}>
+                          <button
+                            className={`playlist-card ${selectedPlaylistId === playlist.id ? 'selected' : ''}`}
+                            type="button"
+                            aria-pressed={selectedPlaylistId === playlist.id}
+                            disabled={playingPlaylistId !== null}
+                            onClick={() => void selectPlaylist(playlist)}
+                          >
+                            {playlist.artworkUrl ? (
+                              <img
+                                src={playlist.artworkUrl}
+                                alt=""
+                                loading="lazy"
+                                className="playlist-artwork"
+                              />
+                            ) : (
+                              <span className="playlist-artwork playlist-artwork-empty">
+                                <Headphones size={16} />
+                              </span>
+                            )}
+                            <span className="playlist-copy">
+                              <strong>{playlist.name}</strong>
+                              <span>{playlist.description || 'Spotify playlist'}</span>
                             </span>
-                          )}
-                          <span className="playlist-copy">
-                            <strong>{playlist.name}</strong>
-                            <span>{playlist.description || 'Spotify playlist'}</span>
-                          </span>
-                          {playingPlaylistId === playlist.id && <span className="spinner" />}
-                        </button>
+                            {playingPlaylistId === playlist.id && <span className="spinner" />}
+                          </button>
+                          <a
+                            className="playlist-link"
+                            href={`${SPOTIFY_WEB_URL}/playlist/${playlist.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Open ${playlist.name} on Spotify`}
+                            title="Open on Spotify"
+                          >
+                            <ExternalLink size={14} aria-hidden="true" />
+                          </a>
+                        </div>
                       ))}
                     </div>
                   ) : (
@@ -1326,7 +1415,10 @@ function App(): React.JSX.Element {
                 </div>
               </section>
             )}
-            <p className="spotify-attribution">Playback is provided by Spotify.</p>
+            <p className="spotify-attribution">
+              Music and metadata from{' '}
+              <a href={SPOTIFY_WEB_URL} target="_blank" rel="noreferrer">Spotify</a>
+            </p>
             {busy && connection?.configured && !connection?.connected && (
               <button className="cancel-auth" onClick={() => void window.spotify.cancelConnect()}>
                 <X size={13} /> Cancel sign in

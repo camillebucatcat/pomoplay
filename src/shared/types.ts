@@ -22,8 +22,28 @@ export interface SpotifyTrack {
   artists: string[]
   album: string
   artworkUrl?: string
+  trackUrl?: string
+  albumUrl?: string
   isPlaying: boolean
   volumePercent?: number
+}
+
+export interface SpotifyDevice {
+  id: string
+  name: string
+  type: string
+  isActive: boolean
+  isRestricted: boolean
+}
+
+export interface SpotifyDevicesResponse {
+  devices: Array<{
+    id: string | null
+    name: string
+    type: string
+    is_active: boolean
+    is_restricted: boolean
+  }>
 }
 
 export interface SpotifyPlaylist {
@@ -192,4 +212,6 @@ export interface SpotifyApi {
   next(): Promise<void>
   previous(): Promise<void>
   setVolume(volumePercent: number): Promise<void>
+  getDevices(): Promise<SpotifyDevice[]>
+  transferPlayback(deviceId: string): Promise<void>
 }

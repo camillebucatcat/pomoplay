@@ -91,6 +91,13 @@ function registerSpotifyHandlers(): void {
     }
     return spotify.setVolume(volumePercent)
   })
+  handleAppIpc('spotify:get-devices', () => spotify.getDevices())
+  handleAppIpc('spotify:transfer-playback', (deviceId) => {
+    if (typeof deviceId !== 'string' || !deviceId) {
+      throw new Error('Choose a valid Spotify device.')
+    }
+    return spotify.transferPlayback(deviceId)
+  })
 }
 
 function registerWorkItemsHandlers(): void {

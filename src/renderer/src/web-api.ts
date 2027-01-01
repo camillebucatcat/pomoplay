@@ -10,6 +10,8 @@ import {
   type PomodoroTaskInput,
   type SpotifyApi,
   type SpotifyConnection,
+  type SpotifyDevice,
+  type SpotifyDevicesResponse,
   type SpotifyPlaylist,
   type SpotifyPlaylistsPage,
   type SpotifyProfile,
@@ -72,8 +74,9 @@ interface SpotifyPlaybackResponse {
   device?: { volume_percent: number | null }
   item: {
     name: string
+    external_urls?: { spotify?: string }
     artists: Array<{ name: string }>
-    album: { name: string; images?: Array<{ url: string }> }
+    album: { external_urls?: { spotify?: string }; name: string; images?: Array<{ url: string }> }
   } | null
 }
 
@@ -721,6 +724,8 @@ class BrowserSpotifyService implements SpotifyApi {
         artists: playback.item.artists.map((artist) => artist.name),
         album: playback.item.album.name,
         artworkUrl: playback.item.album.images?.[0]?.url,
+        trackUrl: playback.item.external_urls?.spotify,
+        albumUrl: playback.item.album.external_urls?.spotify,
         isPlaying: playback.is_playing,
         ...(typeof playback.device?.volume_percent === 'number'
           ? { volumePercent: playback.device.volume_percent }
@@ -888,6 +893,8 @@ class BrowserSpotifyService implements SpotifyApi {
     const send = async (token: string) => fetch(`${SPOTIFY_API_URL}${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${token}`, ...init.headers },
+    }).catch((cause: unknown) => {
+      throw new Error('Couldn’t reach Spotify. Check your internet connection and try again.', { cause })
     })
     let response = await send(await this.getValidToken())
     if (response.status === 401) {
@@ -899,10 +906,30 @@ class BrowserSpotifyService implements SpotifyApi {
     return await response.json() as T
   }
 
+  async getDevices(): Promise<SpotifyDevice[]> {
+    const response = await this.request<SpotifyDevicesResponse>('/me/player/devices')
+    // Devices without an ID cannot be targeted by the Web API.
+    return response.devices.flatMap((device) =>
+      device.id
+        ? [{
+            id: device.id,
+            name: device.name,
+            type: device.type,
+            isActive: device.is_active,
+            isRestricted: device.is_restricted,
+          }]
+        : [],
+    )
+  }
+
+  async transferPlayback(deviceId: string): Promise<void> {
+    await this.playerCommand('PUT', '/me/player', { device_ids: [deviceId] })
+  }
+
   private async playerCommand(
     method: 'PUT' | 'POST',
     path: string,
-    body?: Record<string, string>,
+    body?: Record<string, string | string[]>,
   ): Promise<void> {
     try {
       await this.request(
@@ -923,13 +950,11 @@ class BrowserSpotifyService implements SpotifyApi {
         if (error.message.toLowerCase().includes('premium')) {
           throw new Error('Spotify playback control requires a Premium account.')
         }
-        throw new Error(
-          'No Spotify playback device is available. Open Spotify on one of your devices and try again.',
-        )
+        throw new Error('Spotify doesn’t allow that action right now on this device or for this content.')
       }
       if (error instanceof SpotifyRequestError && error.status === 404) {
         throw new Error(
-          'No Spotify playback device is available. Open Spotify on one of your devices and try again.',
+          'No active Spotify device. Choose one in the player, or open Spotify on a device and try again.',
         )
       }
       throw error
