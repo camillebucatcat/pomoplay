@@ -37,10 +37,31 @@ Spotify authorization, token exchange, refresh, and API requests stay in Electro
 
 ## Build
 
+Run these from the project root. First switch to Node 22:
+
+```sh
+nvm use
+```
+
+Build the app:
+
 ```sh
 npm run build
-npm run package
 ```
+
+Build the DMGs for Apple Silicon and Intel:
+
+```sh
+npx electron-builder --mac dmg --arm64 --x64 -c.mac.identity=- -c.mac.hardenedRuntime=false
+```
+
+Build the Windows EXE. Keep `--x64`, or building on an Apple Silicon Mac may target Windows on ARM:
+
+```sh
+npx electron-builder --win nsis --x64
+```
+
+The installers are written to `release/`.
 
 > **Note: code signing**
 >
@@ -51,11 +72,7 @@ npm run package
 >
 > Removing these warnings requires an Apple Developer ID certificate with notarization, and a Windows code-signing certificate.
 >
-> Without a Developer ID certificate, a plain `npm run package` produces a macOS app with a broken signature, which macOS can report as “damaged”. Build the DMGs with ad-hoc signing instead, using Node 22 (`nvm use`):
->
-> ```sh
-> npm run build && npx electron-builder --mac dmg --arm64 --x64 -c.mac.identity=- -c.mac.hardenedRuntime=false
-> ```
+> Without a Developer ID certificate, a plain `npm run package` produces a macOS app with a broken signature, which macOS can report as “damaged”. The two `-c.mac...` settings in the DMG command above avoid this by signing ad hoc.
 
 ## Web app
 
