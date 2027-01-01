@@ -1,3 +1,7 @@
+# Running project
+
+https://camillebucatcat.github.io/pomoplay/
+
 # PomoPlay
 
 A calm desktop Pomodoro timer with optional Spotify playback controls. The app is built with Electron, React, TypeScript, Vite, and Tailwind CSS.
