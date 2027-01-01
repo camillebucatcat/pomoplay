@@ -11,6 +11,7 @@ import {
 import {
   Check,
   CheckCircle2,
+  CircleAlert,
   ChevronRight,
   CircleHelp,
   FolderPlus,
@@ -33,6 +34,14 @@ import {
 import brandLogo from './assets/pomoplay-logo.png'
 import { AlarmSoundService } from './alarm-sound-service'
 import { SpotifyDevicePicker } from './spotify-device-picker'
+import {
+  canOpenSpotifyApp,
+  errorMessage,
+  SPOTIFY_PHASE_LABELS,
+  SpotifyConnectCancelled,
+  startSpotifyPlayback,
+  type SpotifyConnectPhase,
+} from './spotify-connect'
 import {
   DEFAULT_ALARM_SETTINGS,
   DEFAULT_TIMER_SETTINGS,
@@ -62,6 +71,7 @@ const SPOTIFY_WEB_URL = 'https://open.spotify.com'
 // Devices are refreshed less often than the track to limit API requests.
 const DEVICE_REFRESH_TICKS = 5
 const SETTINGS_FEEDBACK_TIMEOUT_MS = 20_000
+const PLAYING_STATUS_TIMEOUT_MS = 4_000
 const ALARM_SOUND_OPTIONS: { value: AlarmSound; label: string }[] = [
   { value: 'gentle-bell', label: 'Gentle Bell' },
   { value: 'soft-chime', label: 'Soft Chime' },
@@ -457,6 +467,11 @@ function App(): React.JSX.Element {
   const [volumePercent, setVolumePercent] = useState<number | null>(null)
   // null until the first successful load, so the fallback does not flash.
   const [devices, setDevices] = useState<SpotifyDevice[] | null>(null)
+  const [connectPhase, setConnectPhase] = useState<SpotifyConnectPhase | null>(null)
+  const [connectError, setConnectError] = useState('')
+  const connectRunRef = useRef<object | null>(null)
+  const playRequestRef = useRef<string | undefined>(undefined)
+  const connecting = connectPhase !== null && connectPhase !== 'playing'
   const playlistRequestRef = useRef<Promise<SpotifyPlaylist[]> | null>(null)
   const volumeRequestTimerRef = useRef<number | null>(null)
   const [error, setError] = useState('')
@@ -644,6 +659,19 @@ function App(): React.JSX.Element {
     setConnection(status)
     setError('Your Spotify session has expired. Connect again.')
   }
+
+  // Stops a connection attempt once the session ends or the app closes.
+  useEffect(() => () => {
+    connectRunRef.current = null
+    setConnectPhase(null)
+    setConnectError('')
+  }, [connection?.connected])
+
+  useEffect(() => {
+    if (connectPhase !== 'playing') return
+    const timer = window.setTimeout(() => setConnectPhase(null), PLAYING_STATUS_TIMEOUT_MS)
+    return () => window.clearTimeout(timer)
+  }, [connectPhase])
 
   useEffect(() => {
     if (!connection?.connected) {
@@ -932,12 +960,66 @@ function App(): React.JSX.Element {
     }
   }
 
+  // Opens and connects Spotify first when needed. Without a playlist, resumes.
+  const playOnSpotify = async (playlistUri?: string): Promise<boolean> => {
+    const api = window.spotify
+    if (!canOpenSpotifyApp(api)) {
+      await (playlistUri ? api.playPlaylist(playlistUri) : api.play())
+      return true
+    }
+    if (connectRunRef.current) return false
+    const run = {}
+    connectRunRef.current = run
+    playRequestRef.current = playlistUri
+    setConnectError('')
+    try {
+      await startSpotifyPlayback({
+        api,
+        playlistUri,
+        onPhase: setConnectPhase,
+        isCancelled: () => connectRunRef.current !== run,
+      })
+      void refreshDevices()
+      return true
+    } catch (cause) {
+      if (cause instanceof SpotifyConnectCancelled || connectRunRef.current !== run) return false
+      setConnectPhase(null)
+      setConnectError(errorMessage(cause))
+      void refreshDevices()
+      void checkSession().catch(() => {})
+      return false
+    } finally {
+      if (connectRunRef.current === run) connectRunRef.current = null
+    }
+  }
+
+  const resumeOrStart = async () => {
+    // A selected playlist that never got to play (or a fresh launch) starts from the playlist.
+    const selected = [...FEATURED_SPOTIFY_PLAYLISTS, ...myPlaylists]
+      .find((playlist) => playlist.id === selectedPlaylistId)
+    const playlistUri = track ? undefined : selected?.uri
+    await runPlayback(async () => {
+      await playOnSpotify(playlistUri)
+    })
+  }
+
+  const openSpotifyManually = async () => {
+    try {
+      await window.spotify.openApp?.(true)
+    } catch (cause) {
+      setConnectError(errorMessage(cause))
+      window.open(SPOTIFY_WEB_URL, '_blank', 'noreferrer')
+    }
+  }
+
   const selectPlaylist = async (playlist: SpotifyPlaylist) => {
+    if (connectRunRef.current) return
     setPlayingPlaylistId(playlist.id)
+    // Remember the choice even if connecting fails, so Play can retry it.
+    setSelectedPlaylistId(playlist.id)
     setError('')
     try {
-      await window.spotify.playPlaylist(playlist.uri)
-      setSelectedPlaylistId(playlist.id)
+      if (!(await playOnSpotify(playlist.uri))) return
       const current = await window.spotify.getCurrentTrack()
       setTrack(current)
       setVolumePercent(current?.volumePercent ?? null)
@@ -1221,17 +1303,35 @@ function App(): React.JSX.Element {
                   <button
                     className="play-track-button"
                     aria-label={track?.isPlaying ? 'Pause Spotify' : 'Play Spotify'}
+                    aria-busy={connecting}
+                    disabled={connecting}
                     onClick={() =>
-                      void runPlayback(() =>
-                        track?.isPlaying
-                          ? window.spotify.pause()
-                          : window.spotify.play(),
-                      )
+                      void (track?.isPlaying
+                        ? runPlayback(() => window.spotify.pause())
+                        : resumeOrStart())
                     }
                   >
-                    {track?.isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+                    {connecting
+                      ? <span className="spinner" />
+                      : track?.isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
                   </button>
                 </div>
+                <p className="spotify-connect-status" role="status">
+                  {connectPhase ? SPOTIFY_PHASE_LABELS[connectPhase] : ''}
+                </p>
+                {connectError && (
+                  <div className="spotify-fallback" role="alert">
+                    <p><strong>Unable to connect to Spotify.</strong> {connectError}</p>
+                    <div className="spotify-fallback-actions">
+                      <button type="button" onClick={() => void playOnSpotify(playRequestRef.current)}>
+                        Retry
+                      </button>
+                      <button type="button" onClick={() => void openSpotifyManually()}>
+                        Open Spotify
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="playback-row">
                   <button
                     className="playback-button"
@@ -1270,6 +1370,7 @@ function App(): React.JSX.Element {
                     devices={devices}
                     onSelect={(deviceId) => void selectDevice(deviceId)}
                     onRefresh={() => void refreshDevices()}
+                    hideFallback={connecting || connectError !== ''}
                   />
                 )}
               </div>
@@ -1363,7 +1464,7 @@ function App(): React.JSX.Element {
                           className={`playlist-card ${selectedPlaylistId === playlist.id ? 'selected' : ''}`}
                           type="button"
                           aria-pressed={selectedPlaylistId === playlist.id}
-                          disabled={playingPlaylistId !== null}
+                          disabled={playingPlaylistId !== null || connecting}
                           onClick={() => void selectPlaylist(playlist)}
                         >
                           {playlist.artworkUrl ? (
@@ -1423,8 +1524,9 @@ function App(): React.JSX.Element {
 
       {error && (
         <div className="error-toast" role="alert">
+          <CircleAlert size={20} aria-hidden="true" />
           <span>{error}</span>
-          <button aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button>
+          <button aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button>
         </div>
       )}
 

@@ -20,11 +20,4 @@ html.web-app .workspace > .welcome-card {
   html.web-app .workspace {
     grid-template-columns: minmax(0, 1.13fr) minmax(0, 0.87fr);
   }
-
-  html.web-app .side-column {
-    contain: size;
-    min-height: 0;
-    overflow-y: auto;
-    scrollbar-width: thin;
-  }
 }

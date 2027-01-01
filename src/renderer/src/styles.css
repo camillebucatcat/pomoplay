@@ -190,6 +190,11 @@ a.track-name:hover, a.track-artist:hover, .spotify-attribution a:hover { text-de
 .spotify-fallback p { margin: 0 0 8px; }
 .spotify-fallback button { border: 0; padding: 0; background: transparent; color: #68785e; font-size: 12px; font-weight: 620; }
 .spotify-attribution a { color: inherit; }
+.play-track-button:disabled { cursor: progress; }
+.play-track-button .spinner { border-color: rgba(255,255,255,.35); border-top-color: white; }
+.spotify-connect-status { margin: 8px 0 0; color: #92978a; font-size: 12px; text-align: center; }
+.spotify-connect-status:empty { margin: 0; }
+.spotify-fallback-actions { display: flex; gap: 16px; }
 .spotify-attribution { margin: 12px 0 0; color: #a4a69c; font-size: 12px; text-align: center; }
 .tip-card { display: flex; align-items: flex-start; gap: 10px; padding: 3px 4px; }
 .tip-icon { color: #aaa58f; padding-top: 1px; }
@@ -197,8 +202,12 @@ a.track-name:hover, a.track-artist:hover, .spotify-attribution a:hover { text-de
 .tip-card strong { color: #777e70; font-weight: 610; }
 .page-footer { display: flex; justify-content: space-between; align-items: center; color: #aaa99f; font-size: 12px; padding-bottom: 18px; }
 .footer-flower { color: #b6b496; font-size: 15px; }
-.error-toast { position: fixed; z-index: 5; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 15px; max-width: min(90vw, 560px); padding: 12px 14px; border: 1px solid #eadbd2; border-radius: 12px; background: #fffaf7; color: #805c50; box-shadow: 0 8px 30px rgba(61, 50, 42, .1); font-size: 11px; }
-.error-toast button { display: grid; place-items: center; flex-shrink: 0; border: 0; background: transparent; color: inherit; }
+.error-toast { position: fixed; z-index: 20; top: 20px; right: 0; left: 0; display: flex; align-items: center; gap: 12px; width: fit-content; max-width: min(92vw, 560px); margin: 0 auto; padding: 14px 14px 14px 16px; border-radius: 14px; background: #a8432f; color: #fff; box-shadow: 0 12px 32px rgba(94, 35, 22, .35); font-size: 14px; font-weight: 560; line-height: 1.45; animation: toast-enter .25s ease both; }
+.error-toast svg { flex-shrink: 0; }
+.error-toast span { min-width: 0; overflow-wrap: anywhere; }
+.error-toast button { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border: 0; border-radius: 8px; background: rgba(255,255,255,.16); color: inherit; cursor: pointer; }
+.error-toast button:hover { background: rgba(255,255,255,.3); }
+@keyframes toast-enter { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
 .modal-backdrop { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(49, 53, 45, .24); backdrop-filter: blur(4px); }
 .settings-modal { position: relative; width: min(100%, 410px); padding: 30px; border: 1px solid #ece9df; border-radius: 22px; background: #fdfcf9; box-shadow: 0 20px 70px rgba(40, 45, 37, .16); }
 .timer-settings-modal { width: min(100%, 560px); max-height: calc(100vh - 36px); overflow-y: auto; }
@@ -329,7 +338,11 @@ a.track-name:hover, a.track-artist:hover, .spotify-attribution a:hover { text-de
   .timer-face { margin-top: 37px; margin-bottom: 18px; }
 }
 @media (min-width: 1024px) {
-  .side-column { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  /* The music card fills the column to match the timer card. Only the playlist list
+     scrolls: it takes whatever height is left, but never less than two rows. */
+  .music-card { display: flex; flex: 1 0 auto; flex-direction: column; }
+  .playlist-picker, #spotify-playlists-panel { display: flex; flex: 1; flex-direction: column; }
+  .playlist-grid { flex: 1 1 0; align-content: start; min-height: 130px; max-height: none; contain: size; }
 }
 @media (max-width: 700px) {
   .app-shell { padding-inline: 16px; }
@@ -547,6 +560,6 @@ a.track-name:hover, a.track-artist:hover, .spotify-attribution a:hover { text-de
   .app-shell::before, .app-shell::after, .app-shell .panel, .ring-progress {
     transition-duration: .01ms;
   }
-  .welcome-message, .welcome-artwork, .callback-card { animation: none; }
+  .welcome-message, .welcome-artwork, .callback-card, .error-toast { animation: none; }
   .callback-status { transition-duration: .01ms; }
 }
